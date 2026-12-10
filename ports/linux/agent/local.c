@@ -265,7 +265,18 @@ int local_open(const char *path, const char *group)
 				path, group, strerror(errno));
 		gr = NULL;
 	}
-	(void)fchmodat(dfd, name, (gr != NULL) ? 0660 : 0600, 0);
+	/* A socket whose mode cannot be set keeps the umask's, which may let
+	 * the wrong users send: refuse it. */
+	if (fchmodat(dfd, name, (gr != NULL) ? 0660 : 0600, 0) != 0) {
+		int err = -errno;
+
+		tedge_posix_log(1, "agent: local: cannot set the mode of %s: %s",
+				path, strerror(errno));
+		(void)close(fd);
+		(void)unlinkat(dfd, name, 0);
+		(void)close(dfd);
+		return err;
+	}
 	(void)close(dfd);
 	return fd;
 }
