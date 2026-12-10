@@ -1,0 +1,92 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# tiny-edge: thin-edge.io's lightweight device-management client.
+# SysV and BusyBox init script, for devices without systemd. Install as
+# /etc/init.d/tiny-edge, then link it into the run levels (update-rc.d
+# tiny-edge defaults) or call it from /etc/init.d/rcS.
+#
+# Needs start-stop-daemon (BusyBox's, Debian's, or OpenRC's). The agent
+# logs to syslog, since a detached process has nowhere else to write.
+#
+### BEGIN INIT INFO
+# Provides:          tiny-edge
+# Required-Start:    $network $remote_fs $syslog
+# Required-Stop:     $network $remote_fs $syslog
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: tiny-edge device-management agent
+### END INIT INFO
+
+DAEMON=/usr/bin/tiny-edge
+NAME=tiny-edge
+PIDFILE=/run/$NAME.pid
+# Extra flags, for example "-c /data/tiny-edge.conf".
+TINY_EDGE_OPTS=
+# shellcheck disable=SC1090
+[ -r /etc/default/$NAME ] && . /etc/default/$NAME
+
+[ -x "$DAEMON" ] || exit 0
+
+running() {
+	[ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+start() {
+	if running; then
+		echo "$NAME is already running"
+		return 0
+	fi
+	# Refuse to start with a configuration the agent cannot use, and say
+	# why here, rather than only in syslog.
+	# shellcheck disable=SC2086
+	if ! "$DAEMON" --check $TINY_EDGE_OPTS >/dev/null; then
+		echo "$NAME: the configuration has errors (see above)" >&2
+		return 1
+	fi
+	echo "Starting $NAME"
+	umask 027
+	# shellcheck disable=SC2086
+	start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- \
+		--syslog $TINY_EDGE_OPTS
+}
+
+stop() {
+	echo "Stopping $NAME"
+	start-stop-daemon -K -p "$PIDFILE" -s TERM >/dev/null 2>&1
+	# Wait up to 30 s for it to end cleanly.
+	i=0
+	while running && [ $i -lt 30 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if running; then
+		kill -9 "$(cat "$PIDFILE")" 2>/dev/null
+	fi
+	rm -f "$PIDFILE"
+}
+
+case "$1" in
+start)
+	start
+	;;
+stop)
+	stop
+	;;
+restart | force-reload)
+	stop
+	start
+	;;
+status)
+	if running; then
+		echo "$NAME is running (pid $(cat "$PIDFILE"))"
+		exit 0
+	fi
+	echo "$NAME is not running"
+	exit 3
+	;;
+*)
+	echo "usage: $0 {start|stop|restart|status}" >&2
+	exit 1
+	;;
+esac

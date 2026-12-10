@@ -1,0 +1,14 @@
+# Size budget of the static tiny-edge binary, per target, in bytes: the
+# stripped file's size. scripts/size-check.sh fails when a binary is over.
+#
+# Each limit is the size measured with scripts/build-static.sh (zig 0.17.1,
+# MinSizeRel, the default features, no LTO) plus 10%, so growth is a
+# decision rather than drift. Raise a limit in the same change that needs
+# it, and say why.
+#
+# target  limit     measured
+x86_64    802331  # 731744
+aarch64   799867  # 729624
+armv7     734434  # 669916
+armv6     731139  # 666872
+mipsel    1051908 # 959304

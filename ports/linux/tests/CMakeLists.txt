@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Unit tests of the agent's parts and the port's library, and a smoke test
+# of the daemon. None connects to a tenant.
+function(tiny_edge_test name)
+  add_executable(tiny-edge-test-${name} test_${name}.c)
+  set_target_properties(tiny-edge-test-${name} PROPERTIES C_STANDARD 11)
+  target_compile_options(tiny-edge-test-${name} PRIVATE ${_warnings})
+  # The port's own headers (tedge_fw_state.h) and the client's generated
+  # configuration, for <tedge/port/firmware.h>.
+  target_include_directories(tiny-edge-test-${name} PRIVATE
+    $<TARGET_PROPERTY:tedge,INCLUDE_DIRECTORIES>)
+  target_link_libraries(tiny-edge-test-${name} PRIVATE tiny-edge-agent)
+  add_test(NAME ${name} COMMAND tiny-edge-test-${name})
+endfunction()
+
+tiny_edge_test(config)
+tiny_edge_test(line)
+tiny_edge_test(fw_state)
+tiny_edge_test(fw_cmd)
+tiny_edge_test(log_tail)
+tiny_edge_test(vitals)
+tiny_edge_test(identity)
+if(TEDGE_FIRMWARE_UPDATE)
+  tiny_edge_test(fw_e2e)
+endif()
+# The supported operations follow the features: on and off.
+tiny_edge_test(features)
+target_compile_definitions(tiny-edge-test-features PRIVATE
+  EXPECT_FIRMWARE=$<BOOL:${TEDGE_FIRMWARE_UPDATE}>
+  EXPECT_SHELL=$<BOOL:${TEDGE_SHELL_COMMAND}>
+  EXPECT_LOG_UPLOAD=$<BOOL:${TEDGE_LOG_UPLOAD}>
+  EXPECT_REMOTE_ACCESS=$<BOOL:${TEDGE_REMOTE_ACCESS}>)
+
+add_test(NAME smoke COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.sh
+  $<TARGET_FILE:tiny-edge>)
+# The example A/B installer (examples/firmware/ab-dir).
+add_test(NAME ab_update COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_ab_update.sh
+  ${CMAKE_CURRENT_SOURCE_DIR}/../examples/firmware/ab-dir)

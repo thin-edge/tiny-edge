@@ -64,6 +64,37 @@ jobs:
           tools/onboard/build.sh "${TAG#v}" ${{ matrix.targets }}
           gh release upload "$TAG" tools/onboard/dist/* --clobber
 
+  # The Linux agent's static binaries (ports/linux), one archive per target
+  # with the binary, the packaging files, and the README, and one checksums
+  # file for them.
+  linux-agent:
+    name: tiny-edge for Linux
+    needs: release-please
+    if: needs.release-please.outputs.released == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Build and attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          ports/linux/scripts/build-static.sh -a -o dist
+          # The pull request checks gate the size; a release still attaches.
+          ports/linux/scripts/size-check.sh dist >> "$GITHUB_STEP_SUMMARY" || true
+          cd dist
+          checksums="tiny-edge-${TAG#v}-SHA256SUMS"
+          sha256sum tiny-edge-*.tar.gz > "$checksums"
+          cat "$checksums"
+          gh release upload "$TAG" tiny-edge-*.tar.gz "$checksums" --clobber
+
   # One Data Preparation package per Smart Function, which the Data
   # Preparation UI imports.
   smart-functions:

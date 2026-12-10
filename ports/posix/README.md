@@ -9,6 +9,11 @@ Use it to run the client on a gateway or a test host, to develop an
 application before the hardware exists, or to run the core against a real
 tenant in CI.
 
+For a Linux device that needs an agent rather than a library, use the
+[Linux port](../linux/README.md): the `tiny-edge` binary, built on this
+port, with a configuration file, firmware update through commands, and
+static binaries for small devices.
+
 ## Build
 
 The port is a CMake project. It needs CMake 3.20, a C11 compiler (GCC or
@@ -66,9 +71,15 @@ lists every option with its description.
 
 The configuration ends up in `<build>/generated/tedge_config.h`.
 
-Firmware update and crash dumps are not in this port yet. Each needs a
-POSIX design of its own: an image format and a launcher that can roll back,
-and the system's core dumps. Turning one on stops the build with a message.
+Firmware update and crash dumps are not in this port on its own. Turning
+one on stops the build with a message. A port that builds on this one can
+supply the firmware backend, as the [Linux port](../linux/README.md) does:
+
+| Option | |
+|---|---|
+| `TEDGE_POSIX_FIRMWARE_BACKEND` | The port supplies `<tedge/port/firmware.h>`, so `TEDGE_FIRMWARE_UPDATE` may be on |
+| `TEDGE_POSIX_EXTRA_SOURCES` | Sources compiled into the `tedge` library, which see the port's internal header |
+| `TEDGE_POSIX_EXTRA_INCLUDE_DIRS` | Their public include directories |
 
 ### Options for POSIX RTOSes
 
@@ -142,6 +153,14 @@ int main(int argc, char **argv)
 | `firmware_name`, `firmware_version` | What Cumulocity shows. NULL: the program's name and `0.0.0` |
 | `argv` | `main()`'s `argv`. A restart starts the program again with it. NULL: a restart exits with status 75 (`TEDGE_POSIX_EXIT_RESTART`) for systemd or launchd to restart |
 | `restart` | A function that restarts the device, used instead of `argv` when set: on an RTOS, a board reset |
+| `shell_allow_list` | The shell command's allow-list at run time, as `TEDGE_SHELL_COMMAND_ALLOW_LIST`. `""` refuses every command. NULL: the build's list |
+| `run_command` | Runs a shell command instead of `popen()`, for example in its own process group with a timeout that stops the group |
+| `log_line` | Receives each log line instead of standard error, for example for syslog. The log ring is fed as before |
+| `log_level` | The level to start with, 1 (error) to 4 (debug), never above `TEDGE_LOG_LEVEL`. 0: `TEDGE_LOG_LEVEL` |
+
+The optional fields keep the behavior of a build without them when they are
+zero or NULL. `tedge_posix_log()` writes a line of the application's own
+the same way as the client's lines.
 
 ## How the port maps the interface
 
@@ -151,7 +170,7 @@ int main(int argc, char **argv)
 | `log.h` | One line per call on standard error, with a UTC timestamp. The level can change at run time |
 | `kv.h` | One file per key under `<state_dir>/kv/`, replaced atomically (write, `fsync()`, `rename()`) |
 | `net.h` | Non-blocking BSD sockets, mbedTLS for TLS 1.2, `getaddrinfo()`, and `getifaddrs()`. The network state is polled every 2 seconds |
-| `crypto.h` | The device key as `<state_dir>/device-key.pem` (P-256, mode 0600), as thin-edge.io keeps its keys on Linux. Random numbers from `getentropy()` |
+| `crypto.h` | The device key as `<state_dir>/device-key.pem` (P-256, mode 0600), as thin-edge.io keeps its keys on Linux. Random numbers from `getentropy()`, or `/dev/urandom` on a kernel without `getrandom` (before Linux 3.17) |
 | `time.h` | The system clock. Setting it is the system's job (NTP), so the port never does |
 | `device.h` | The MAC address of the client's interface. A restart is `execv()` of the same command line. There is no reset cause. What it runs on comes from `uname()`: the kernel's name in lower case (`linux`, `darwin`) and release, and the machine type (`x86_64`, `arm64`) as the hardware model |
 

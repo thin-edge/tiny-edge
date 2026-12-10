@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# tiny-edge: thin-edge.io's lightweight device-management client.
+# Install as /lib/systemd/system/tiny-edge.service, then:
+#
+#   systemctl daemon-reload
+#   systemctl enable --now tiny-edge
+#
+# Status 78 is a configuration error: systemd does not restart the agent
+# until the configuration is fixed (tiny-edge --check shows why).
+
+[Unit]
+Description=tiny-edge device-management agent
+Documentation=https://github.com/thin-edge/tiny-edge/tree/main/ports/linux
+Wants=network-online.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tiny-edge
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=78
+UMask=0027
+# /run/tiny-edge for the local socket, /var/lib/tiny-edge for the state.
+RuntimeDirectory=tiny-edge
+RuntimeDirectoryMode=0750
+StateDirectory=tiny-edge
+StateDirectoryMode=0700
+
+# Further hardening for a device that uses neither firmware update nor
+# shell commands (both need to write the system). Put these in a drop-in
+# (systemctl edit tiny-edge):
+#
+#   [Service]
+#   ProtectSystem=strict
+#   ProtectHome=yes
+#   PrivateTmp=yes
+#   NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
