@@ -5,7 +5,7 @@
 # defaults: -D on the command line still wins.
 
 # The naming of the other ports (thin-edge.io-nuttx, thin-edge.io-posix).
-set(TEDGE_DEVICE_TYPE "thin-edge.io-linux" CACHE STRING "Default device type")
+set(TEDGE_DEVICE_TYPE "tiny-edge-linux" CACHE STRING "Default device type")
 
 # The firmware backend through install and commit commands
 # (src/tedge_port_fw.c).

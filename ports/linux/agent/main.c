@@ -44,7 +44,7 @@
 #define TINY_EDGE_VERSION "0.0.0"
 #endif
 #ifndef AGENT_DEVICE_TYPE
-#define AGENT_DEVICE_TYPE "thin-edge.io-linux"
+#define AGENT_DEVICE_TYPE "tiny-edge-linux"
 #endif
 #ifndef AGENT_LOG_LIMIT
 #define AGENT_LOG_LIMIT 8000

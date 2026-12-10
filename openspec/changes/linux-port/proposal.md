@@ -119,7 +119,7 @@ New in `ports/posix/`, generic, off or unset by default:
 
 The Linux build's defaults for existing options differ from the POSIX
 port's: firmware update and the shell command on, a larger heap, telemetry
-buffer, and log upload limit, and the device type `thin-edge.io-linux`
+buffer, and log upload limit, and the device type `tiny-edge-linux`
 (design, "Build defaults").
 
 The cost on disk of each target is measured (tasks 2.2 and 2.4) and
