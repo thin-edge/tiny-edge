@@ -12,6 +12,7 @@
 #include <tedge/tedge.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <libgen.h>
 #include <limits.h>
@@ -163,35 +164,53 @@ void local_handle(int fd)
 	}
 }
 
-/* The directory is the agent's to set up only when it made it, or when it
- * is its own (named tiny-edge): never /run or /tmp. */
-static void prepare_dir(const char *path, gid_t gid, bool have_group)
+/* Opens the socket's directory, making it if it is missing, and returns
+ * it as a file descriptor: every later step works through that descriptor
+ * and the socket's name in it, never through the path again, so the
+ * directory cannot be swapped (for a symbolic link, say) between a check
+ * and a change. The directory is the agent's to set up only when it made
+ * it, or when it is named tiny-edge and the agent's user owns it: never
+ * /run or /tmp. */
+static int open_dir(const char *path, gid_t gid, bool have_group)
 {
 	char copy[PATH_MAX];
 	const char *dir;
+	const char *name;
 	struct stat st;
 	bool own;
+	int dfd;
 
 	snprintf(copy, sizeof(copy), "%s", path);
 	dir = dirname(copy);
-	own = strcmp(strrchr(dir, '/') ? strrchr(dir, '/') + 1 : dir,
-		     "tiny-edge") == 0;
-	if (stat(dir, &st) != 0) {
-		if (mkdir(dir, 0750) != 0) {
-			return;
-		}
-		own = true;
+	name = strrchr(dir, '/') ? strrchr(dir, '/') + 1 : dir;
+	own = mkdir(dir, 0700) == 0;
+	if (!own && errno != EEXIST) {
+		return -errno;
+	}
+	dfd = open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	if (dfd < 0) {
+		return -errno;
+	}
+	if (fstat(dfd, &st) != 0) {
+		int err = -errno;
+
+		(void)close(dfd);
+		return err;
+	}
+	if (!own) {
+		own = strcmp(name, "tiny-edge") == 0 && st.st_uid == geteuid();
 	}
 	if (own) {
 		/* The group first: if it cannot be set, the directory stays
 		 * the agent's own. */
-		if (have_group && chown(dir, (uid_t)-1, gid) != 0) {
+		if (have_group && fchown(dfd, (uid_t)-1, gid) != 0) {
 			tedge_posix_log(2, "agent: local: cannot give %s to the "
 					   "group: %s", dir, strerror(errno));
 			have_group = false;
 		}
-		(void)chmod(dir, have_group ? 0750 : 0700);
+		(void)fchmod(dfd, have_group ? 0750 : 0700);
 	}
+	return dfd;
 }
 
 int local_open(const char *path, const char *group)
@@ -199,40 +218,55 @@ int local_open(const char *path, const char *group)
 	struct sockaddr_un addr = { .sun_family = AF_UNIX };
 	struct group *gr = (group != NULL && group[0] != '\0') ? getgrnam(group)
 							       : NULL;
+	char copy[PATH_MAX];
+	const char *name;
 	struct stat st;
+	int dfd;
 	int fd;
 
 	if (strlen(path) >= sizeof(addr.sun_path)) {
 		return -ENAMETOOLONG;
 	}
 	strcpy(addr.sun_path, path);
-	prepare_dir(path, gr != NULL ? gr->gr_gid : 0, gr != NULL);
+	snprintf(copy, sizeof(copy), "%s", path);
+	name = basename(copy);
+	dfd = open_dir(path, gr != NULL ? gr->gr_gid : 0, gr != NULL);
+	if (dfd < 0) {
+		return dfd;
+	}
 	/* A socket left by a run that did not stop cleanly (a restart
 	 * through exec, a crash); anything else at the path is not ours. */
-	if (lstat(path, &st) == 0) {
+	if (fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
 		if (!S_ISSOCK(st.st_mode)) {
+			(void)close(dfd);
 			return -EEXIST;
 		}
-		(void)unlink(path);
+		(void)unlinkat(dfd, name, 0);
 	}
 	fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
 	if (fd < 0) {
-		return -errno;
+		int err = -errno;
+
+		(void)close(dfd);
+		return err;
 	}
 	if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
 		int err = -errno;
 
 		(void)close(fd);
+		(void)close(dfd);
 		return err;
 	}
 	/* Only the group may send: if the socket cannot be given to it,
 	 * only the agent's user can. */
-	if (gr != NULL && chown(path, (uid_t)-1, gr->gr_gid) != 0) {
+	if (gr != NULL &&
+	    fchownat(dfd, name, (uid_t)-1, gr->gr_gid, AT_SYMLINK_NOFOLLOW) != 0) {
 		tedge_posix_log(2, "agent: local: cannot give %s to group %s: %s",
 				path, group, strerror(errno));
 		gr = NULL;
 	}
-	(void)chmod(path, (gr != NULL) ? 0660 : 0600);
+	(void)fchmodat(dfd, name, (gr != NULL) ? 0660 : 0600, 0);
+	(void)close(dfd);
 	return fd;
 }
 
