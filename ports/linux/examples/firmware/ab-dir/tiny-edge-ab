@@ -1,0 +1,166 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# An A/B installer for an application directory: firmware update for
+# tiny-edge on a device without an A/B root file system, or in a container.
+# Each image is unpacked into the spare slot and the active slot switches
+# to it; the old slot stays until the new one is committed, so a rollback
+# is one switch back.
+#
+#   tiny-edge-ab install <image>   unpack into the spare slot and switch to it
+#   tiny-edge-ab commit            keep the active slot
+#   tiny-edge-ab rollback          switch back to the slot before the install
+#   tiny-edge-ab version           print the active slot's version
+#   tiny-edge-ab status            print the slots and their versions
+#
+# An image is a gzip'd tar with a file named VERSION at its root, holding
+# the version on its first line. Anything else in it is the application.
+# If the image has an executable hooks/activate, it runs after every switch
+# to its slot (to restart the application's services, for example), with
+# the slot's directory as $1. make-image.sh builds an image.
+#
+# Layout under TINY_EDGE_AB_DIR (default /opt/app):
+#
+#   a/, b/       the slots
+#   active       the active slot's name
+#   previous     the slot to roll back to, while the active one is on trial
+#   current      a symbolic link to the active slot, for services to use
+#
+# Configure tiny-edge with (see tiny-edge.conf next to this script):
+#
+#   firmware.install_command = tiny-edge-ab install "$1"
+#   firmware.commit_command = tiny-edge-ab commit
+#   firmware.rollback_command = tiny-edge-ab rollback
+#   firmware.version_command = tiny-edge-ab version
+#
+# POSIX sh; runs with BusyBox.
+
+set -eu
+
+DIR=${TINY_EDGE_AB_DIR:-/opt/app}
+
+die() {
+	echo "tiny-edge-ab: $*" >&2
+	exit 1
+}
+
+# write_file <path> <value>: replace the file atomically.
+write_file() {
+	printf '%s\n' "$2" >"$1.tmp"
+	mv -f "$1.tmp" "$1"
+}
+
+active() {
+	if [ -f "$DIR/active" ]; then
+		cat "$DIR/active"
+	else
+		echo a
+	fi
+}
+
+other() {
+	if [ "$1" = a ]; then echo b; else echo a; fi
+}
+
+slot_version() {
+	if [ -f "$DIR/$1/VERSION" ]; then
+		head -n 1 "$DIR/$1/VERSION"
+	else
+		echo 0.0.0
+	fi
+}
+
+# activate <slot>: make the slot active and run its hook.
+activate() {
+	write_file "$DIR/active" "$1"
+	ln -sfn "$1" "$DIR/current"
+	sync
+	if [ -x "$DIR/$1/hooks/activate" ]; then
+		"$DIR/$1/hooks/activate" "$DIR/$1"
+	fi
+}
+
+cmd_install() {
+	image=${1:-}
+	[ -n "$image" ] || die "usage: tiny-edge-ab install <image>"
+	[ -f "$image" ] || die "$image: no such file"
+
+	# The image comes from the cloud: refuse absolute names and "..", so
+	# nothing lands outside the slot. BusyBox and GNU tar strip a leading
+	# "/" or "../" before listing a name and warn about it, so a warning
+	# refuses the image too.
+	warn=$(mktemp)
+	if ! list=$(tar -tzf "$image" 2>"$warn"); then
+		rm -f "$warn"
+		die "$image: not a gzip'd tar"
+	fi
+	if [ -s "$warn" ] ||
+		printf '%s\n' "$list" | grep -Eq '^/|(^|/)\.\.(/|$)'; then
+		rm -f "$warn"
+		die "$image: has an absolute path or '..'"
+	fi
+	rm -f "$warn"
+
+	mkdir -p "$DIR"
+	cur=$(active)
+	new=$(other "$cur")
+	# A slot still waiting to be committed is the one to roll back to:
+	# installing over it would leave nothing to go back to.
+	if [ -f "$DIR/previous" ]; then
+		die "slot $cur is not committed yet; commit or roll back first"
+	fi
+
+	rm -rf "${DIR:?}/${new:?}"
+	mkdir -p "$DIR/$new"
+	if ! tar -xzf "$image" -C "$DIR/$new"; then
+		rm -rf "${DIR:?}/${new:?}"
+		die "$image: could not unpack"
+	fi
+	if [ ! -s "$DIR/$new/VERSION" ]; then
+		rm -rf "${DIR:?}/${new:?}"
+		die "$image: no VERSION file at its root"
+	fi
+
+	write_file "$DIR/previous" "$cur"
+	if ! activate "$new"; then
+		echo "tiny-edge-ab: the activate hook failed; back to slot $cur" >&2
+		rm -f "$DIR/previous"
+		activate "$cur" || true
+		exit 1
+	fi
+	echo "tiny-edge-ab: slot $new active, version $(slot_version "$new")"
+}
+
+cmd_commit() {
+	rm -f "$DIR/previous"
+	sync
+}
+
+cmd_rollback() {
+	[ -f "$DIR/previous" ] || die "nothing to roll back to"
+	prev=$(cat "$DIR/previous")
+	rm -f "$DIR/previous"
+	activate "$prev"
+	echo "tiny-edge-ab: rolled back to slot $prev, version $(slot_version "$prev")"
+}
+
+cmd_status() {
+	cur=$(active)
+	for s in a b; do
+		mark=" "
+		[ "$s" = "$cur" ] && mark="*"
+		echo "$mark $s $(slot_version "$s")"
+	done
+	if [ -f "$DIR/previous" ]; then
+		echo "on trial: rollback goes to slot $(cat "$DIR/previous")"
+	fi
+}
+
+case "${1:-}" in
+install) shift; cmd_install "$@" ;;
+commit) cmd_commit ;;
+rollback) cmd_rollback ;;
+version) slot_version "$(active)" ;;
+status) cmd_status ;;
+*) die "usage: tiny-edge-ab install <image> | commit | rollback | version | status" ;;
+esac

@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# The reboot for tiny-edge's firmware update on Rugix: tiny-edge runs it
+# both to boot a newly installed image and, when that image does not reach
+# Cumulocity in time, to leave it. Rugix boots the spare group only once
+# ("tryboot"), so:
+#
+#   running the default group  ->  reboot into the spare group, on trial
+#   running the spare group    ->  reboot into the default group: rollback
+#
+# Needs no jq: the two fields are read from `rugix-ctrl system info --json`.
+
+set -eu
+
+info=$(rugix-ctrl system info --json)
+
+field() {
+	printf '%s\n' "$info" |
+		sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" |
+		head -n 1
+}
+
+active=$(field activeGroup)
+default=$(field defaultGroup)
+
+if [ -z "$active" ] || [ -z "$default" ]; then
+	echo "tiny-edge-rugix-reboot: cannot read the boot groups" >&2
+	exit 1
+fi
+
+if [ "$active" = "$default" ]; then
+	exec rugix-ctrl system reboot --spare
+fi
+exec rugix-ctrl system reboot

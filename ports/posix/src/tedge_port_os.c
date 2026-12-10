@@ -11,6 +11,7 @@
 #include <tedge/port/os.h>
 
 #include <tedge/port/config.h>
+#include <tedge/port/crypto.h>
 
 #include "tedge_posix_internal.h"
 
@@ -19,7 +20,6 @@
 #include <sched.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/random.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -461,7 +461,13 @@ uint32_t tedge_port_random32(void)
 {
 	uint32_t value = 0;
 
-	(void)getentropy(&value, sizeof(value));
+	/* getentropy(), or /dev/urandom on a kernel without getrandom
+	 * (tedge_port_crypto.c). Checked, not cast away: glibc marks
+	 * getentropy() warn_unused_result under _FORTIFY_SOURCE, which
+	 * optimized builds on Ubuntu turn on. */
+	if (tedge_port_random(&value, sizeof(value)) != 0) {
+		value = 0;
+	}
 	return value;
 }
 

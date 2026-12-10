@@ -6,6 +6,8 @@
 
 #include "tedge_posix_internal.h"
 
+#include <tedge/port/log.h>
+
 #include <errno.h>
 #include <fcntl.h>
 #include <ifaddrs.h>
@@ -37,6 +39,12 @@ int tedge_posix_configure(const struct tedge_posix_config *cfg)
 	}
 	config = *cfg;
 	config.state_dir = state_dir;
+	if (cfg->log_level > 0) {
+		(void)tedge_port_log_set_level(
+			(enum tedge_log_level)(cfg->log_level < TEDGE_LOG_LEVEL
+						       ? cfg->log_level
+						       : TEDGE_LOG_LEVEL));
+	}
 	return 0;
 }
 

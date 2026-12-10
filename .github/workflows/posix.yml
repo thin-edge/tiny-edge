@@ -67,3 +67,14 @@ jobs:
             -DFETCHCONTENT_BASE_DIR=$PWD/build/_deps
           cmake --build build-rtos -j4
           ctest --test-dir build-rtos --output-on-failure
+
+      # Firmware update needs a backend from a port that builds on this one
+      # (ports/linux): on its own, the POSIX port must refuse it.
+      - name: Firmware update without a backend is refused
+        run: |
+          if cmake -S ports/posix -B build-fw -DTEDGE_FIRMWARE_UPDATE=ON \
+              -DFETCHCONTENT_BASE_DIR="$PWD/build/_deps" >build-fw.log 2>&1; then
+            echo "TEDGE_FIRMWARE_UPDATE=ON configured without a backend" >&2
+            exit 1
+          fi
+          grep -q "needs a firmware backend" build-fw.log
