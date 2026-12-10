@@ -16,6 +16,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#if defined(__APPLE__)
+#include <ifaddrs.h>
+#include <net/if_dl.h>
+#include <sys/socket.h>
+#endif
+
 #define ID_PREFIX "tedge"
 
 static void unquote(const char *in, char *out, size_t len)
@@ -165,6 +171,65 @@ static bool interface_mac(const char *root, const char *name, char hex[13])
 	       parse_mac(text, hex);
 }
 
+#if defined(__APPLE__)
+/* macOS has no /sys: the link-layer addresses come from getifaddrs(), and
+ * the interfaces are ranked as on Linux (en0 first on a Mac). */
+static int apple_mac_id(const char *interface, char *out, size_t len)
+{
+	struct ifaddrs *ifs, *ifa;
+	char best_name[64] = "", best_hex[13] = "";
+	int best_rank = 1000;
+
+	if (getifaddrs(&ifs) != 0) {
+		return -errno;
+	}
+	for (ifa = ifs; ifa != NULL; ifa = ifa->ifa_next) {
+		const struct sockaddr_dl *sdl;
+		const unsigned char *b;
+		char text[18], hex[13];
+		int rank;
+
+		if (ifa->ifa_addr == NULL || ifa->ifa_addr->sa_family != AF_LINK) {
+			continue;
+		}
+		sdl = (const struct sockaddr_dl *)(const void *)ifa->ifa_addr;
+		if (sdl->sdl_alen != 6 || strlen(ifa->ifa_name) >= sizeof(best_name)) {
+			continue;
+		}
+		b = (const unsigned char *)LLADDR(sdl);
+		snprintf(text, sizeof(text), "%02x:%02x:%02x:%02x:%02x:%02x", b[0],
+			 b[1], b[2], b[3], b[4], b[5]);
+		if (!parse_mac(text, hex)) {
+			continue;
+		}
+		if (interface != NULL && interface[0] != '\0') {
+			if (strcmp(ifa->ifa_name, interface) != 0) {
+				continue;
+			}
+			rank = 0;
+		} else {
+			rank = identity_interface_rank(ifa->ifa_name, true);
+		}
+		if (rank < 0) {
+			continue;
+		}
+		if (rank < best_rank ||
+		    (rank == best_rank && strcmp(ifa->ifa_name, best_name) < 0)) {
+			best_rank = rank;
+			snprintf(best_name, sizeof(best_name), "%s", ifa->ifa_name);
+			memcpy(best_hex, hex, sizeof(best_hex));
+		}
+	}
+	freeifaddrs(ifs);
+	if (best_hex[0] == '\0') {
+		return -ENODEV;
+	}
+	return snprintf(out, len, ID_PREFIX "-%s", best_hex) < (int)len
+		       ? 0
+		       : -ENOSPC;
+}
+#endif
+
 int identity_mac_id(const char *root, const char *interface, char *out,
 		    size_t len)
 {
@@ -174,6 +239,11 @@ int identity_mac_id(const char *root, const char *interface, char *out,
 	struct dirent *de;
 	DIR *dir;
 
+#if defined(__APPLE__)
+	if (root[0] == '\0') {
+		return apple_mac_id(interface, out, len);
+	}
+#endif
 	if (interface != NULL && interface[0] != '\0') {
 		if (!interface_mac(root, interface, hex)) {
 			return -ENODEV;

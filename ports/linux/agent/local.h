@@ -6,6 +6,7 @@
 #ifndef AGENT_LOCAL_H_
 #define AGENT_LOCAL_H_
 
+#include <stdbool.h>
 #include <stddef.h>
 
 /* The largest datagram, in bytes. */
@@ -20,13 +21,19 @@
 int local_open(const char *path, const char *group);
 
 /* Reads one datagram from @p fd, sends its lines, and answers the sender
- * when it has an abstract address (tiny-edge publish). */
+ * when it has an abstract address (tiny-edge publish). On systems without
+ * abstract addresses (macOS), a sender bound to a path is answered. */
 void local_handle(int fd);
 
 /* Checks and sends the lines of one datagram: all are checked before any
  * is sent. Writes "ok" or "error <line>: <reason>" into @p answer.
  * @return 0 when every line was sent. */
 int local_dispatch(const char *data, size_t len, char *answer, size_t alen);
+
+/* A Unix datagram socket, close-on-exec, and non-blocking when asked:
+ * with SOCK_CLOEXEC on Linux, with fcntl() where it is missing (macOS).
+ * @return the descriptor, or -1 with errno set. */
+int local_socket(bool nonblock);
 
 /* Closes the socket and removes its file. */
 void local_close(int fd, const char *path);

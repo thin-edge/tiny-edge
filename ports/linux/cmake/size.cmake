@@ -26,7 +26,12 @@ option(TEDGE_LINUX_STATIC "Link the binary statically (-static)" OFF)
 # what nothing uses. Directory-wide: ports/posix and mbedTLS are added
 # below this directory and inherit it.
 add_compile_options(-ffunction-sections -fdata-sections)
-add_link_options(LINKER:--gc-sections)
+if(APPLE)
+  # The macOS linker's name for it (a development build: see the README).
+  add_link_options(LINKER:-dead_strip)
+else()
+  add_link_options(LINKER:--gc-sections)
+endif()
 
 if(TEDGE_LINUX_LTO)
   include(CheckIPOSupported)
@@ -44,7 +49,12 @@ endif()
 # the tiny-edge target only: the tests stay as they are.
 set(TEDGE_LINUX_BINARY_LINK_OPTIONS "")
 if(TEDGE_LINUX_STRIP)
-  list(APPEND TEDGE_LINUX_BINARY_LINK_OPTIONS -s)
+  if(APPLE)
+    # ld64 ignores -s: drop the debug and local symbols instead.
+    list(APPEND TEDGE_LINUX_BINARY_LINK_OPTIONS LINKER:-S,-x)
+  else()
+    list(APPEND TEDGE_LINUX_BINARY_LINK_OPTIONS -s)
+  endif()
 endif()
 if(TEDGE_LINUX_STATIC)
   list(APPEND TEDGE_LINUX_BINARY_LINK_OPTIONS -static)

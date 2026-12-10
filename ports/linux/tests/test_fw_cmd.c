@@ -146,7 +146,8 @@ static void child_state(void)
 
 	/* The child blocks nothing, and does not ignore what the parent
 	 * ignores. (A shell may ignore signals of its own: busybox ash
-	 * ignores SIGQUIT.) */
+	 * ignores SIGQUIT.) Read from /proc: Linux only. */
+#if defined(__linux__)
 	CHECK(run("grep -E '^Sig(Blk|Ign)' /proc/self/status", NULL, 5) == 0);
 	{
 		const char *blk = strstr(out, "SigBlk:");
@@ -162,6 +163,7 @@ static void child_state(void)
 			CHECK((g & (1ULL << (SIGTERM - 1))) == 0);
 		}
 	}
+#endif
 	/* A child stops on SIGTERM. */
 	CHECK(run("kill -TERM $$; sleep 5", NULL, 10) == 128 + SIGTERM);
 	/* Only 0, 1, and 2 are open (ls itself opens one to read the

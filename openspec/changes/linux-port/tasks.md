@@ -72,3 +72,8 @@ tasks of their own (3.12, 3.13). POSIX port changes are tasks of their own
 - [x] 4.2 `examples/firmware/{rauc,swupdate,rugix}/`: a `tiny-edge.conf` for each installer; `tiny-edge-rugix-reboot` boots the spare group to start a trial and the default group to end one
 - [x] 4.3 `examples/docker/`: an Alpine image with a static `tiny-edge` and `tiny-edge-ab`, and `run.sh` to start it against a tenant and print the registration URL; a `docker-example` job in `linux.yml`
 - [x] 4.4 `examples/README.md`: trying the agent in Docker, a firmware update from the tenant's firmware repository, and a comparison of the installers; links from `ports/linux/README.md`
+
+## 5. Follow-ups from review
+
+- [x] 5.1 Device type `tiny-edge-linux` (was `thin-edge.io-linux`), so the agent is not read as thin-edge.io
+- [x] 5.2 A macOS development build: CMake accepts Darwin (no static linking; `-dead_strip`); sockets without `SOCK_CLOEXEC`; the device ID from `getifaddrs()`; load and uptime from the kernel; `tiny-edge publish` answers through a path socket in a private directory, which the agent answers only off Linux; the `/proc` test case and `stat -c` in the tests made portable; a `macos` job in `linux.yml`; "On macOS" in the README

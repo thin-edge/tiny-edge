@@ -51,7 +51,8 @@ ports/linux/examples/docker/run.sh example.cumulocity.com my-device-01
 
 [examples/](examples/README.md) explains what to try, and holds firmware
 update configurations for RAUC, SWUpdate, Rugix, and an application
-directory with two slots.
+directory with two slots. To run it on a Mac without Docker, see
+[On macOS](#on-macos).
 
 ## Build
 
@@ -84,7 +85,7 @@ with these Linux defaults ([cmake/defaults.cmake](cmake/defaults.cmake)):
 
 | Option | POSIX | Linux |
 |---|---|---|
-| `TEDGE_DEVICE_TYPE` | `thin-edge.io-posix` | `thin-edge.io-linux` |
+| `TEDGE_DEVICE_TYPE` | `thin-edge.io-posix` | `tiny-edge-linux` |
 | `TEDGE_FIRMWARE_UPDATE` | Not available | `ON` |
 | `TEDGE_SHELL_COMMAND` | `OFF` | `ON`, closed until `shell.allow` names a command |
 | `TEDGE_SHELL_COMMAND_OUTPUT_BYTES` | 512 | 1024 |
@@ -92,6 +93,47 @@ with these Linux defaults ([cmake/defaults.cmake](cmake/defaults.cmake)):
 | `TEDGE_TELEMETRY_BUFFER_BYTES` | 2048 | 16384 |
 | `TEDGE_LOG_UPLOAD_MAX_BYTES` | 8192 | 262144 |
 | `TEDGE_LOG_TYPE_SLOTS` | 4 | 8 |
+
+### On macOS
+
+The agent also builds and runs on macOS, to try it and to develop it on a
+Mac. Devices run Linux: the macOS build is not a product. It needs the
+Xcode command line tools and CMake.
+
+```sh
+cmake -S ports/linux -B build-macos
+cmake --build build-macos
+ctest --test-dir build-macos
+```
+
+Run it as your own user, with the state and the socket somewhere you can
+write:
+
+```sh
+mkdir -p ~/.tiny-edge
+cat > ~/.tiny-edge/tiny-edge.conf <<EOF
+agent.state_dir = $HOME/.tiny-edge/state
+local.socket = $HOME/.tiny-edge/run/tiny-edge.sock
+EOF
+build-macos/tiny-edge -c ~/.tiny-edge/tiny-edge.conf -t example.cumulocity.com
+```
+
+Then open the registration URL in `~/.tiny-edge/state/registration-url`,
+and send telemetry from another terminal:
+
+```sh
+TINY_EDGE_SOCKET=~/.tiny-edge/run/tiny-edge.sock build-macos/tiny-edge publish 'measurement env temperature=21.5'
+```
+
+What differs from Linux:
+
+| | macOS |
+|---|---|
+| Device ID | From the MAC address of `en0` (through `getifaddrs()`), as `tedge-<mac>` |
+| Vitals | Load and uptime from the kernel, and the disk; no memory or temperature |
+| `tiny-edge publish` | Its answer socket is a path in a private directory under `/tmp`, removed at exit, since macOS has no abstract socket addresses. The agent answers path addresses only on macOS |
+| Linking | `-dead_strip` instead of `--gc-sections`; `TEDGE_LINUX_STATIC` is refused |
+| Restart, firmware update | As on Linux. Without `restart.command`, a restart starts the agent again. Do not set it to reboot your Mac |
 
 ### Cross builds
 
@@ -280,7 +322,7 @@ last value. An unknown key is a warning. Flags win over the file.
 | `c8y.bootstrap_user`, `c8y.bootstrap_password` | (none) | Builds with `TEDGE_AUTH=bootstrap` only |
 | `device.id` | Made from a MAC the first time, then kept in `<state_dir>/device-id` | The external ID |
 | `device.name` | The external ID | |
-| `device.type` | `thin-edge.io-linux` | |
+| `device.type` | `tiny-edge-linux` | |
 | `device.interface` | A physical wired interface, then wireless | Its MAC makes the device ID the first time |
 | `vitals.interval` | `300` | Seconds between vitals, 10 to 86400; `0` turns them off |
 | `vitals.disk` | `agent.state_dir` | The path whose file system the `disk` measurement describes |

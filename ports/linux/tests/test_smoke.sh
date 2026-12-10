@@ -39,6 +39,12 @@ wait_end() {
 	status=$?
 }
 
+# A file's permission bits in octal: GNU and BusyBox stat, or BSD stat
+# (macOS).
+perm() {
+	stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
+}
+
 check() {
 	if ! eval "$1"; then
 		echo "FAIL: $2" >&2
@@ -97,7 +103,7 @@ while [ ! -S "$sock" ] && [ $i -lt 100 ]; do
 	i=$((i + 1))
 done
 check '[ -S "$sock" ]' "the socket appears"
-check '[ "$(stat -c %a "$sock")" = 600 ]' "the socket is 0600 without the group"
+check '[ "$(perm "$sock")" = 600 ]' "the socket is 0600 without the group"
 
 "$bin" publish -s "$sock" measurement env temperature=21.5 humidity=40
 check '[ $? -eq 0 ]' "a measurement is accepted"
@@ -118,7 +124,7 @@ if [ -r "/proc/$pid/status" ]; then
 	grep -E '^(VmRSS|VmHWM)' "/proc/$pid/status" | tr '\n' ' '
 	echo
 fi
-check '[ "$(stat -c %a "$t/state")" = 700 ]' "the state directory is 0700"
+check '[ "$(perm "$t/state")" = 700 ]' "the state directory is 0700"
 check '[ "$(cat "$t/state/device-id" 2>/dev/null)" = "" ]' "a configured id is not kept"
 
 kill -TERM "$pid"

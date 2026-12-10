@@ -153,15 +153,47 @@ void local_handle(int fd)
 	} else if (local_dispatch(buf, (size_t)n, answer, sizeof(answer)) != 0) {
 		tedge_posix_log(4, "agent: local: refused: %s", answer);
 	}
-	/* Only to an abstract address (what tiny-edge publish binds): an
-	 * answer to a path could land in another program's socket with the
-	 * agent's rights. An unbound sender gets none. */
+	/* On Linux, only to an abstract address (what tiny-edge publish
+	 * binds): an answer to a path could land in another program's socket
+	 * with the agent's rights. Systems without abstract addresses (macOS,
+	 * a development host) answer the path the sender bound. An unbound
+	 * sender gets none. */
 	if (from_len > sizeof(sa_family_t) && from.sun_family == AF_UNIX &&
-	    from.sun_path[0] == '\0') {
+#if defined(__linux__)
+	    from.sun_path[0] == '\0'
+#else
+	    from.sun_path[0] != '\0'
+#endif
+	) {
 		(void)sendto(fd, answer, strlen(answer),
 			     MSG_DONTWAIT | MSG_NOSIGNAL,
 			     (const struct sockaddr *)&from, from_len);
 	}
+}
+
+int local_socket(bool nonblock)
+{
+#if defined(SOCK_CLOEXEC) && defined(SOCK_NONBLOCK)
+	return socket(AF_UNIX,
+		      SOCK_DGRAM | SOCK_CLOEXEC | (nonblock ? SOCK_NONBLOCK : 0),
+		      0);
+#else
+	int fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+
+	if (fd < 0) {
+		return -1;
+	}
+	if (fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 ||
+	    (nonblock &&
+	     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != 0)) {
+		int err = errno;
+
+		(void)close(fd);
+		errno = err;
+		return -1;
+	}
+	return fd;
+#endif
 }
 
 /* Opens the socket's directory, making it if it is missing, and returns
@@ -243,7 +275,7 @@ int local_open(const char *path, const char *group)
 		}
 		(void)unlinkat(dfd, name, 0);
 	}
-	fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+	fd = local_socket(true);
 	if (fd < 0) {
 		int err = -errno;
 

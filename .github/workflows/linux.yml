@@ -113,6 +113,22 @@ jobs:
           docker logs demo
           test "$(docker inspect -f '{{.State.ExitCode}}' demo)" = 0
 
+  # The development build on a Mac (Apple silicon): it builds and its tests
+  # pass, so the macOS stand-ins for /proc, /sys, and abstract socket
+  # addresses keep working.
+  macos:
+    name: macOS (development build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          cmake -S ports/linux -B build -DTEDGE_WERROR=ON
+          cmake --build build -j4
+          ctest --test-dir build --output-on-failure
+          ls -l build/tiny-edge
+          file build/tiny-edge
+
   alpine:
     name: Native, Alpine (musl)
     runs-on: ubuntu-24.04

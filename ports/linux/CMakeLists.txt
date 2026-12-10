@@ -20,11 +20,20 @@
 cmake_minimum_required(VERSION 3.20)
 project(tiny_edge_linux LANGUAGES C)
 
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  message(FATAL_ERROR "ports/linux builds for Linux only (this is "
-    "${CMAKE_SYSTEM_NAME}). On macOS and other POSIX systems, use "
-    "ports/posix; to build for Linux from here, cross-compile with a Linux "
-    "toolchain.")
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  # For trying the agent on a Mac and developing it there: devices run
+  # Linux. /proc, /sys, and abstract socket addresses have macOS
+  # stand-ins (see the README's "On macOS").
+  message(STATUS "tiny-edge: a macOS build, for development; devices run "
+    "Linux")
+  if(TEDGE_LINUX_STATIC)
+    message(FATAL_ERROR "TEDGE_LINUX_STATIC: macOS has no static binaries")
+  endif()
+elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "ports/linux builds for Linux (and macOS, for "
+    "development) only (this is ${CMAKE_SYSTEM_NAME}). On other POSIX "
+    "systems, use ports/posix; to build for Linux from here, cross-compile "
+    "with a Linux toolchain.")
 endif()
 
 get_filename_component(TEDGE_ROOT ${CMAKE_CURRENT_LIST_DIR}/../.. ABSOLUTE)

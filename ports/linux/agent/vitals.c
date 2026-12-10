@@ -14,6 +14,12 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#include <sys/time.h>
+#include <time.h>
+#endif
+
 /* Below what the client formats through a 32-bit long, with room. */
 #define VALUE_CAP 21000000.0
 
@@ -160,6 +166,24 @@ void vitals_read(struct vitals *v, const char *root, const char *disk_path)
 		       sizeof(text)) > 0) {
 		v->have_temp = vitals_parse_thermal(text, &v->temp_c) == 0;
 	}
+#if defined(__APPLE__)
+	/* macOS has no /proc: the load and the uptime from the kernel. */
+	if (root[0] == '\0') {
+		double load[1];
+		struct timeval boot;
+		size_t size = sizeof(boot);
+		int mib[2] = { CTL_KERN, KERN_BOOTTIME };
+
+		if (getloadavg(load, 1) == 1) {
+			v->load_1m = load[0];
+			v->have_load = true;
+		}
+		if (sysctl(mib, 2, &boot, &size, NULL, 0) == 0 && boot.tv_sec > 0) {
+			v->uptime_h = (double)(time(NULL) - boot.tv_sec) / 3600.0;
+			v->have_uptime = true;
+		}
+	}
+#endif
 	if (disk_path != NULL && statvfs(disk_path, &vfs) == 0 &&
 	    vfs.f_blocks > 0) {
 		double frsize = (double)vfs.f_frsize;

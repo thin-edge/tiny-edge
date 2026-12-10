@@ -43,6 +43,44 @@ static void usage(FILE *out)
 		"  -   send each line of standard input\n");
 }
 
+#if !defined(__linux__)
+/* Where the answer socket is bound without abstract addresses (macOS):
+ * a socket in a directory of its own (0700), removed at exit. */
+static char answer_dir[64];
+static char answer_path[96];
+
+static void remove_answer_socket(void)
+{
+	if (answer_path[0] != '\0') {
+		(void)unlink(answer_path);
+	}
+	if (answer_dir[0] != '\0') {
+		(void)rmdir(answer_dir);
+	}
+}
+#endif
+
+/* Binds @p fd to an address the agent answers: on Linux an abstract one
+ * (autobind), elsewhere a path. @return 0, or -1 with errno set. */
+static int bind_for_answer(int fd)
+{
+	struct sockaddr_un self = { .sun_family = AF_UNIX };
+
+#if defined(__linux__)
+	return bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t));
+#else
+	snprintf(answer_dir, sizeof(answer_dir), "/tmp/tiny-edge-publish.XXXXXX");
+	if (mkdtemp(answer_dir) == NULL) {
+		answer_dir[0] = '\0';
+		return -1;
+	}
+	snprintf(answer_path, sizeof(answer_path), "%s/answer", answer_dir);
+	atexit(remove_answer_socket);
+	snprintf(self.sun_path, sizeof(self.sun_path), "%s", answer_path);
+	return bind(fd, (struct sockaddr *)&self, sizeof(self));
+#endif
+}
+
 /* @return 0 accepted, 1 refused, 2 no agent. */
 static int send_one(int fd, const struct sockaddr_un *to, const char *text,
 		    size_t len, const char *where)
@@ -113,21 +151,15 @@ int publish_main(int argc, char **argv)
 	}
 	strcpy(to.sun_path, path);
 
-	fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	fd = local_socket(false);
 	if (fd < 0) {
 		perror("tiny-edge publish: socket");
 		return 2;
 	}
-	/* Linux autobind: an abstract address, so the agent can answer. */
-	{
-		struct sockaddr_un self = { .sun_family = AF_UNIX };
-
-		if (bind(fd, (struct sockaddr *)&self, sizeof(sa_family_t)) !=
-		    0) {
-			perror("tiny-edge publish: bind");
-			close(fd);
-			return 2;
-		}
+	if (bind_for_answer(fd) != 0) {
+		perror("tiny-edge publish: bind");
+		close(fd);
+		return 2;
 	}
 
 	if (strcmp(argv[argi], "-") == 0 && argi + 1 == argc) {

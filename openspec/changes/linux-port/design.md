@@ -105,8 +105,12 @@ three sources and `TEDGE_POSIX_EXTRA_INCLUDE_DIRS` to its `include/`, adds
 `tedge::tedge`. `scripts/check-portability.py` gets
 `BUILDS_ON = {"nuttx": {"posix"}, "linux": {"posix"}}`.
 
-The configuration of the build (Linux only) is checked at configure time:
-`CMAKE_SYSTEM_NAME` must be `Linux`, which a cross build sets too.
+The configuration of the build is checked at configure time:
+`CMAKE_SYSTEM_NAME` must be `Linux`, which a cross build sets too, or
+`Darwin` for a development build on a Mac. On macOS, `/proc`, `/sys`, and
+abstract socket addresses have stand-ins (`getifaddrs()` for the MAC,
+`getloadavg()` and `kern.boottime` for vitals, a path socket for
+`tiny-edge publish`'s answer); it is not a product target.
 
 *Alternative:* the agent in `ports/linux/samples/agent/`, as on NuttX. The
 agent is the product here, not a sample, so it gets its own directory and
@@ -256,7 +260,7 @@ nothing other than `none`).
 | `c8y.bootstrap_user`, `c8y.bootstrap_password` | (none) | | Builds with `TEDGE_AUTH=bootstrap` only |
 | `device.id` | Kept in `<state_dir>/device-id`, made from a MAC the first time | `-d` | The external ID: see "The device ID" |
 | `device.name` | The external ID | | |
-| `device.type` | `thin-edge.io-linux` | | |
+| `device.type` | `tiny-edge-linux` | | |
 | `device.interface` | The best interface (see "The device ID") | `-i` | Its MAC makes the ID the first time |
 | `vitals.interval` | `300` | | Seconds between vitals, 10 to 86400; `0` turns them off |
 | `vitals.disk` | `agent.state_dir` | | The path whose file system the `disk` measurement describes |
@@ -640,7 +644,7 @@ as cache defaults the user can still change:
 
 | Option | POSIX default | Linux default | Why |
 |---|---|---|---|
-| `TEDGE_DEVICE_TYPE` | `thin-edge.io-posix` | `thin-edge.io-linux` | The naming the NuttX port uses (`thin-edge.io-nuttx`) |
+| `TEDGE_DEVICE_TYPE` | `thin-edge.io-posix` | `tiny-edge-linux` | Not `thin-edge.io-linux`, which would read as thin-edge.io itself |
 | `TEDGE_FIRMWARE_UPDATE` | Not available | `ON` | The firmware backend above |
 | `TEDGE_SHELL_COMMAND` | `OFF` | `ON` | The list in the configuration file keeps it closed |
 | `TEDGE_SHELL_COMMAND_OUTPUT_BYTES` | 512 | 1024 | More output per command, still within `TEDGE_C8Y_PAYLOAD_BYTES` |
@@ -940,9 +944,9 @@ In the port:
   local socket that takes telemetry only), closed shell defaults, and the
   documented drop-in for a service user.
 - **[Size growth.]** Mitigation: the budget in CI.
-- **[The device type name.]** `thin-edge.io-linux` may be read as
-  thin-edge.io itself. It follows the other ports' naming; the README says
-  which agent it is, and `c8y_Agent` names tiny-edge.
+- **[The device type name.]** The device type is `tiny-edge-linux`, not
+  `thin-edge.io-linux` as the other ports' naming would give, so a fleet
+  can tell this agent from thin-edge.io on Linux at a glance.
 - **[One transfer at a time.]** The core's HTTP client has static buffers,
   so a log upload and a firmware download do not run together. That is the
   core's behavior on every port.
