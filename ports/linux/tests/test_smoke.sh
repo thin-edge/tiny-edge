@@ -29,7 +29,7 @@ trap cleanup EXIT
 wait_end() {
 	waited=0
 	while kill -0 "$1" 2>/dev/null && [ $waited -lt "$2" ]; do
-		sleep 0.1
+		nap
 		waited=$((waited + 1))
 	done
 	if kill -0 "$1" 2>/dev/null; then
@@ -39,11 +39,34 @@ wait_end() {
 	status=$?
 }
 
-# A file's permission bits in octal: GNU and BusyBox stat, or BSD stat
-# (macOS).
+# A file's permission bits in octal: GNU and BusyBox stat, BSD stat
+# (macOS), or ls -ld where there is no stat (OpenWrt's BusyBox).
 perm() {
-	stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
+	if command -v stat >/dev/null; then
+		stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
+		return
+	fi
+	# shellcheck disable=SC2012 # one named file, mode string only
+	ls -ld "$1" | awk '{
+		m = substr($1, 2, 9); o = ""
+		for (i = 0; i < 3; i++) {
+			d = 0
+			if (substr(m, i * 3 + 1, 1) == "r") d += 4
+			if (substr(m, i * 3 + 2, 1) == "w") d += 2
+			if (substr(m, i * 3 + 3, 1) ~ /[xs]/) d += 1
+			o = o d
+		}
+		sub(/^0+/, "", o); print o
+	}'
 }
+
+# A tenth of a second, or a whole one where sleep takes only integers
+# (OpenWrt's BusyBox); the waits below then last longer, not shorter.
+if sleep 0.1 2>/dev/null; then
+	nap() { sleep 0.1; }
+else
+	nap() { sleep 1; }
+fi
 
 check() {
 	if ! eval "$1"; then
@@ -99,7 +122,7 @@ pid=$!
 sock=$t/run/tiny-edge/tiny-edge.sock
 i=0
 while [ ! -S "$sock" ] && [ $i -lt 100 ]; do
-	sleep 0.1
+	nap
 	i=$((i + 1))
 done
 check '[ -S "$sock" ]' "the socket appears"
@@ -130,7 +153,7 @@ check '[ "$(cat "$t/state/device-id" 2>/dev/null)" = "" ]' "a configured id is n
 kill -TERM "$pid"
 i=0
 while kill -0 "$pid" 2>/dev/null && [ $i -lt 150 ]; do
-	sleep 0.1
+	nap
 	i=$((i + 1))
 done
 wait "$pid"
@@ -152,7 +175,7 @@ check '[ -S "$sock" ]' "a killed daemon leaves its socket"
 pid=$!
 i=0
 until "$bin" publish -s "$sock" clear x 2>/dev/null || [ $i -ge 50 ]; do
-	sleep 0.1
+	nap
 	i=$((i + 1))
 done
 check '[ $i -lt 50 ]' "the next daemon binds over a stale socket"
@@ -200,7 +223,7 @@ CONF
 	pid=$!
 	i=0
 	until grep -q "waiting up to 60 s" "$t/fw.log" 2>/dev/null || [ $i -ge 50 ]; do
-		sleep 0.1
+		nap
 		i=$((i + 1))
 	done
 	check 'grep -q "waiting up to 60 s" "$t/fw.log"' "the start-up reboot runs"
@@ -219,7 +242,7 @@ CONF
 	pid=$!
 	i=0
 	until grep -q "the command failed" "$t/fw2.log" 2>/dev/null || [ $i -ge 50 ]; do
-		sleep 0.1
+		nap
 		i=$((i + 1))
 	done
 	check 'grep -q "restart: the command failed (1)" "$t/fw2.log"' "a failed command is seen with SIGCHLD ignored"
@@ -246,7 +269,7 @@ if [ "$(id -u)" = 0 ] && command -v su >/dev/null; then
 	pid=$!
 	i=0
 	until "$bin" publish -s "$sock" clear x 2>/dev/null || [ $i -ge 50 ]; do
-		sleep 0.1
+		nap
 		i=$((i + 1))
 	done
 	check '[ "$(stat -c %a:%G "$sock")" = 660:te-smoke ]' "the socket is 0660 for local.group"

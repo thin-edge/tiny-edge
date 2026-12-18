@@ -159,14 +159,28 @@ link-time optimization.
 | `armv7` | `arm-linux-musleabihf` | ARMv7-A, Thumb-2, VFPv3-D16 | i.MX 6, AM335x, STM32MP1 |
 | `armv6` | `arm-linux-musleabihf` | `arm1176jzf_s` | Raspberry Pi Zero and 1 |
 | `mipsel` | `mipsel-linux-musleabi` | `mips32r2`, soft-float | OpenWrt routers (MT7621, MT7628) |
-| `mips` | `mips-linux-musleabi` | `mips32r2`, soft-float | Big-endian OpenWrt routers (Atheros/QCA ath79). CI runs only `--version` and `--check`: see below |
+| `mips` | `mips-linux-musleabi` | `mips32r2`, soft-float | Big-endian OpenWrt routers (Atheros/QCA ath79). Tested on OpenWrt in a full-system emulator: see below |
 
-`mips` is not tested as fully as the others. Under qemu-user, `getifaddrs()`
-never returns for a big-endian program on a little-endian host: qemu
-converts the kernel's netlink reply wrongly. A ten-line program that only
-calls `getifaddrs()` hangs the same way, and works as `mipsel`. So CI runs
-`--version` and `--check`, but not the smoke test, which starts the agent.
-On a router the C library (musl, as in OpenWrt) reads the reply natively.
+#### On OpenWrt, for big-endian MIPS
+
+Under qemu-user, `getifaddrs()` never returns for a big-endian program on a
+little-endian host: qemu converts the kernel's netlink reply wrongly (a
+ten-line program that only calls `getifaddrs()` hangs the same way, and
+works as `mipsel`). So the `mips` binary gets its smoke test on a whole
+system instead: OpenWrt's big-endian Malta image in `qemu-system-mips`.
+
+```sh
+ports/linux/scripts/build-static.sh mips
+ports/linux/tests/openwrt/run.sh ports/linux/dist/tiny-edge-*-mips
+```
+
+The script downloads the OpenWrt 24.10.8 kernel once (27 MB, checked
+against its SHA-256) into `ports/linux/dist/openwrt`, adds the binary and
+the smoke test to its initramfs, runs the test at the end of boot, and
+powers off: about 40 seconds. It needs `qemu-system-mips` and `cpio`
+(`brew install qemu` on macOS; `apt install qemu-system-mips cpio` on
+Debian or Ubuntu), no root, and no network in the guest. CI runs it in
+the `mips` job.
 
 [cmake/zig.cmake](cmake/zig.cmake) is the toolchain file the script uses,
 for a build of your own:

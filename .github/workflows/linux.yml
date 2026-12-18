@@ -175,7 +175,8 @@ jobs:
             qemu: mipsel
           # Big-endian: qemu-user's netlink conversion hangs getifaddrs()
           # for a big-endian guest, so the agent cannot start under it (a
-          # bare getifaddrs() program hangs too). --version and --check only.
+          # bare getifaddrs() program hangs too). --version and --check
+          # here; the smoke test runs on OpenWrt in qemu-system below.
           - target: mips
             platform: linux/amd64
             qemu: mips
@@ -225,6 +226,21 @@ jobs:
               else
                 sh ports/linux/tests/test_smoke.sh $te
               fi'
+
+      # A full system for big-endian MIPS: OpenWrt's Malta image in
+      # qemu-system-mips, with the smoke test run at the end of boot.
+      - name: Cache the OpenWrt kernel
+        if: matrix.target == 'mips'
+        uses: actions/cache@v4
+        with:
+          path: ports/linux/dist/openwrt
+          key: openwrt-${{ hashFiles('ports/linux/tests/openwrt/run.sh') }}
+      - name: Run on OpenWrt
+        if: matrix.target == 'mips'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-mips
+          ports/linux/tests/openwrt/run.sh dist/tiny-edge
 
       - uses: actions/upload-artifact@v4
         with:
