@@ -753,7 +753,8 @@ the release archive.
 | `mips` | `mips-linux-musleabi` | `mips32r2`, soft-float | Big-endian OpenWrt routers (Atheros/QCA ath79) |
 
 All six build and pass the smoke test under QEMU: the first five under
-qemu-user, and `mips` on OpenWrt in `qemu-system-mips`, since qemu-user's
+qemu-user, and `mips` on OpenWrt in `qemu-system-mips` (`mipsel` also on
+OpenWrt, in `qemu-system-mipsel`), since qemu-user's
 netlink conversion hangs `getifaddrs()` for a big-endian guest on a
 little-endian host. `mipsel` first died
 with `SIGBUS` when a second message was queued while the agent was
@@ -817,7 +818,7 @@ syslog, a configuration error refused).
 | Native | Ubuntu, GCC and Clang: configure `ports/linux` with `-DTEDGE_WERROR=ON`, build, `ctest`. Then a reduced build (firmware update, shell command, log upload, and remote access off) that must build and pass its tests, and the install rules: `DESTDIR` install, the files and the configuration's mode, a second install that keeps the configuration, and `--check` of the installed configuration |
 | Clang 14 | `debian:bookworm` with Clang 14 (Debian 12 and Ubuntu 22.04 ship it): the Linux port built with `-DTEDGE_WERROR=ON` and tested, and the POSIX port built |
 | Alpine | The same native build and tests in an `alpine` container (musl), and a `TEDGE_LINUX_STATIC` build with the system's GCC that must have no interpreter |
-| Static | A matrix over x86_64, aarch64, armv7, armv6, mipsel, and mips (both run through qemu-user in an amd64 container; `mips` with `--version` and `--check` only, since qemu-user's netlink conversion hangs `getifaddrs()` for big-endian guests; its smoke test runs on OpenWrt 24.10.8 (Malta, big-endian) in `qemu-system-mips` through `tests/openwrt/run.sh`): set up zig (pinned to 0.17.1), `build-static.sh <target>`, `size-check.sh` with its table in the job summary, the binary as an artifact, and the smoke step below |
+| Static | A matrix over x86_64, aarch64, armv7, armv6, mipsel, and mips (both run through qemu-user in an amd64 container; `mips` with `--version` and `--check` only, since qemu-user's netlink conversion hangs `getifaddrs()` for big-endian guests; its smoke test runs on OpenWrt 24.10.8 (Malta, big-endian) in `qemu-system-mips` through `tests/openwrt/run.sh`; `mipsel` also runs there, on the little-endian image in `qemu-system-mipsel`): set up zig (pinned to 0.17.1), `build-static.sh <target>`, `size-check.sh` with its table in the job summary, the binary as an artifact, and the smoke step below |
 | Smoke (in Static) | The binary in `alpine` for its platform, through QEMU (`docker/setup-qemu-action`): `--version`, `--check` with the example configuration, and `tests/test_smoke.sh` (the daemon against `example.invalid`, `tiny-edge publish` answered, `SIGTERM` ending it with status 0) |
 
 The POSIX workflow gains a step that checks that `TEDGE_FIRMWARE_UPDATE`

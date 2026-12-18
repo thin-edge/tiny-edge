@@ -2,27 +2,25 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Runs a tiny-edge binary on OpenWrt in a full-system emulator: boots
-# OpenWrt's big-endian MIPS Malta image in qemu-system-mips, with the
-# binary and the smoke test added to its initramfs, runs the test at the
-# end of boot, and powers off.
+# OpenWrt's MIPS Malta image in qemu-system-mips (big-endian) or
+# qemu-system-mipsel (little-endian), with the binary and the smoke test
+# added to its initramfs, runs the test at the end of boot, and powers off.
 #
-#   ports/linux/tests/openwrt/run.sh <tiny-edge binary for mips>
+#   ports/linux/tests/openwrt/run.sh <tiny-edge binary for mips or mipsel>
 #
-# This covers what qemu-user cannot: there, getifaddrs() never returns for
-# a big-endian program on a little-endian host. Here the kernel is
-# big-endian too.
+# The byte order comes from the binary's ELF header. For big-endian this
+# covers what qemu-user cannot: there, getifaddrs() never returns for a
+# big-endian program on a little-endian host. For both it runs the binary
+# on OpenWrt's kernel, C library, and BusyBox, as on a router.
 #
-# Needs qemu-system-mips, curl, cpio, and sha256sum or shasum
-# (Linux or macOS). The kernel is downloaded once, checked against its
-# SHA-256, and kept in $TEDGE_OPENWRT_CACHE (default:
+# Needs qemu-system-mips or qemu-system-mipsel, curl, cpio, od, and
+# sha256sum or shasum (Linux or macOS). The kernel is downloaded once,
+# checked against its SHA-256, and kept in $TEDGE_OPENWRT_CACHE (default:
 # ports/linux/dist/openwrt). Exits 0 when every check passes.
 set -eu
 
 version=24.10.8
-kernel=openwrt-$version-malta-be-vmlinux-initramfs.elf
-kernel_sha256=ed4310b92cc1e9aca7ba4d614b27f67dde839ad5678e01088ffd7cdcec11f5e3
-url=https://downloads.openwrt.org/releases/$version/targets/malta/be/$kernel
-# Boot and test together; the test takes about a minute under emulation.
+# Boot and test together take about 40 seconds.
 limit=${TEDGE_OPENWRT_TIMEOUT:-600}
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -37,8 +35,29 @@ bin=$1
 	echo "openwrt: no binary at $bin" >&2
 	exit 2
 }
-command -v qemu-system-mips >/dev/null || {
-	echo "openwrt: qemu-system-mips is needed (apt install qemu-system-mips, brew install qemu)" >&2
+
+# ELF: the magic, the byte order (EI_DATA: 1 little, 2 big), and the
+# machine (8, MIPS) in that byte order.
+# shellcheck disable=SC2046 # one word per byte
+set -- $(od -An -tx1 -N20 "$bin")
+if [ $# -lt 20 ] || [ "$1$2$3$4" != 7f454c46 ]; then
+	echo "openwrt: $bin is not an ELF binary" >&2
+	exit 2
+fi
+case $6:${19}${20} in
+01:0800) order=le qemu_bin=qemu-system-mipsel apt=qemu-system-mips
+	kernel_sha256=78407e58231a82de3d8b0ef0f1ae52209487548bb3fdd2e37559681b08951553 ;;
+02:0008) order=be qemu_bin=qemu-system-mips apt=qemu-system-mips
+	kernel_sha256=ed4310b92cc1e9aca7ba4d614b27f67dde839ad5678e01088ffd7cdcec11f5e3 ;;
+*)
+	echo "openwrt: $bin is not a MIPS binary" >&2
+	exit 2
+	;;
+esac
+kernel=openwrt-$version-malta-$order-vmlinux-initramfs.elf
+url=https://downloads.openwrt.org/releases/$version/targets/malta/$order/$kernel
+command -v "$qemu_bin" >/dev/null || {
+	echo "openwrt: $qemu_bin is needed (apt install $apt, brew install qemu)" >&2
 	exit 2
 }
 
@@ -83,7 +102,7 @@ cat >"$root/tiny-edge/run-tests.sh" <<'EOF'
 #!/bin/sh
 cd /tiny-edge
 echo "== $(uname -m) $(uname -r), $(. /etc/openwrt_release && echo "$DISTRIB_DESCRIPTION")"
-echo "== byte order: $(printf '\001\000' | hexdump -e '1/2 "%04x"' 2>/dev/null) (0100 is big-endian)"
+echo "== byte order: $(printf '\001\000' | hexdump -e '1/2 "%04x"' 2>/dev/null) (0100 big-endian, 0001 little-endian)"
 ./tiny-edge --version
 sh ./test_smoke.sh ./tiny-edge
 echo "TINY-EDGE-OPENWRT-RESULT: $?"
@@ -98,10 +117,10 @@ EOF
 
 # -no-reboot turns the reboot at the end into an exit.
 log=$work/console.log
-echo "openwrt: booting OpenWrt $version (malta, big-endian MIPS)"
+echo "openwrt: booting OpenWrt $version (malta-$order) in $qemu_bin"
 # virtio-rng feeds the kernel's random pool, which otherwise fills slowly
 # under emulation and holds up the end of boot.
-qemu-system-mips -M malta -m 256 -nographic -vga none -no-reboot -nic none \
+"$qemu_bin" -M malta -m 256 -nographic -vga none -no-reboot -nic none \
 	-device virtio-rng-pci \
 	-kernel "$cache/$kernel" -initrd "$work/overlay.cpio" \
 	-append "console=ttyS0" </dev/null >"$log" 2>&1 &
