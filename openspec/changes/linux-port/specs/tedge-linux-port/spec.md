@@ -63,7 +63,7 @@ The build SHALL default to `MinSizeRel`, compile with
 strip the binary. `TEDGE_LINUX_LTO` SHALL turn on link-time optimization
 where the compiler supports it. `TEDGE_LINUX_STATIC` SHALL link it statically. A script SHALL
 cross-compile static musl binaries with `zig cc` for x86_64, aarch64,
-armv7 (hard-float), armv6, and mipsel. CI
+armv7 (hard-float), armv6, mipsel, and mips (big-endian). CI
 SHALL fail when a binary is larger than its limit in
 `ports/linux/size-budget.txt`, and SHALL report each binary's size.
 

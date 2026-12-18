@@ -6,7 +6,7 @@
 #
 #   ports/linux/scripts/build-static.sh [options] [target...]
 #
-# Targets: x86_64 aarch64 armv7 armv6 mipsel (the default: all five).
+# Targets: x86_64 aarch64 armv7 armv6 mipsel mips (the default: all six).
 #
 #   -o <dir>     where the binaries go (default: ports/linux/dist)
 #   -b <dir>     where the build directories go (default: <out>/build)
@@ -43,7 +43,7 @@ while getopts "o:b:D:la" opt; do
 	esac
 done
 shift $((OPTIND - 1))
-[ $# -gt 0 ] || set -- x86_64 aarch64 armv7 armv6 mipsel
+[ $# -gt 0 ] || set -- x86_64 aarch64 armv7 armv6 mipsel mips
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 [ -n "$build" ] || build=$out/build
@@ -67,6 +67,8 @@ target_flags() {
 	armv6) echo "arm-linux-musleabihf arm1176jzf_s" ;;
 	# OpenWrt routers (MT7621, MT7628): MIPS32r2, soft-float.
 	mipsel) echo "mipsel-linux-musleabi mips32r2 -msoft-float" ;;
+	# Big-endian OpenWrt routers (Atheros/QCA ath79): MIPS32r2, soft-float.
+	mips) echo "mips-linux-musleabi mips32r2 -msoft-float" ;;
 	*) return 1 ;;
 	esac
 }

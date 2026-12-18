@@ -16,7 +16,7 @@ so the client looks like a native library to the people who use that RTOS.
 | [NuttX](ports/nuttx/README.md) | Builds for ESP32-C6 and ESP32-S3; tested on an ESP32-C6 | A nuttx-apps application with Kconfig, built on the POSIX port |
 | Eclipse ThreadX | Planned | CMake library with a user configuration header |
 | [POSIX](ports/posix/README.md): Linux and macOS hosts; QNX and VxWorks RTP later | Run against Cumulocity on macOS; builds and passes its tests on Linux and macOS | A CMake library with CMake options |
-| [Linux](ports/linux/README.md): small Linux devices, as a standalone agent | Builds static binaries for x86_64, aarch64, armv7, armv6, and mipsel, and passes its tests on Linux; not yet tested against a tenant | The `tiny-edge` binary with a configuration file, a systemd unit, and an init script; built on the POSIX port |
+| [Linux](ports/linux/README.md): small Linux devices, as a standalone agent | Builds static binaries for x86_64, aarch64, armv7, armv6, mipsel, and mips, and passes its tests on Linux; not yet tested against a tenant | The `tiny-edge` binary with a configuration file, a systemd unit, and an init script; built on the POSIX port |
 
 On a Linux device too small for thin-edge.io, the
 [Linux port](ports/linux/README.md) runs the same client as `tiny-edge`, a

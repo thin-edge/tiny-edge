@@ -159,6 +159,14 @@ link-time optimization.
 | `armv7` | `arm-linux-musleabihf` | ARMv7-A, Thumb-2, VFPv3-D16 | i.MX 6, AM335x, STM32MP1 |
 | `armv6` | `arm-linux-musleabihf` | `arm1176jzf_s` | Raspberry Pi Zero and 1 |
 | `mipsel` | `mipsel-linux-musleabi` | `mips32r2`, soft-float | OpenWrt routers (MT7621, MT7628) |
+| `mips` | `mips-linux-musleabi` | `mips32r2`, soft-float | Big-endian OpenWrt routers (Atheros/QCA ath79). CI runs only `--version` and `--check`: see below |
+
+`mips` is not tested as fully as the others. Under qemu-user, `getifaddrs()`
+never returns for a big-endian program on a little-endian host: qemu
+converts the kernel's netlink reply wrongly. A ten-line program that only
+calls `getifaddrs()` hangs the same way, and works as `mipsel`. So CI runs
+`--version` and `--check`, but not the smoke test, which starts the agent.
+On a router the C library (musl, as in OpenWrt) reads the reply natively.
 
 [cmake/zig.cmake](cmake/zig.cmake) is the toolchain file the script uses,
 for a build of your own:
@@ -182,6 +190,7 @@ Stripped static binaries, built with `build-static.sh` (zig 0.17.1, musl,
 | `armv7` | 669,916 |
 | `armv6` | 666,872 |
 | `mipsel` | 959,304 |
+| `mips` | 959,768 |
 
 For comparison, on aarch64 the dynamic glibc build is about 660 KB with
 Debian 12's GCC and 724 KB with Ubuntu 24.04's (which turns on

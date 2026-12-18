@@ -173,6 +173,13 @@ jobs:
           - target: mipsel
             platform: linux/amd64
             qemu: mipsel
+          # Big-endian: qemu-user's netlink conversion hangs getifaddrs()
+          # for a big-endian guest, so the agent cannot start under it (a
+          # bare getifaddrs() program hangs too). --version and --check only.
+          - target: mips
+            platform: linux/amd64
+            qemu: mips
+            no-smoke: true
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
@@ -193,13 +200,14 @@ jobs:
 
       # The binary on its own platform (through QEMU for all but x86_64):
       # --version, --check with the example configuration, and the smoke
-      # test (a daemon against example.invalid, tiny-edge publish, SIGTERM).
+      # test (a daemon against example.invalid, tiny-edge publish, SIGTERM),
+      # except where the matrix says no-smoke.
       - name: Run
         run: |
           bin=$(ls dist/tiny-edge-*-${{ matrix.target }})
           cp "$bin" dist/tiny-edge
           docker run --rm --platform ${{ matrix.platform }} \
-            -e QEMU=${{ matrix.qemu }} \
+            -e QEMU=${{ matrix.qemu }} -e NO_SMOKE=${{ matrix.no-smoke }} \
             -v "$PWD:/w:ro" -w /w alpine:3.20 sh -c '
               set -e
               apk add --no-cache shadow >/dev/null
@@ -212,7 +220,11 @@ jobs:
               fi
               $te --version
               $te --check -c ports/linux/packaging/tiny-edge.conf -t example.invalid
-              sh ports/linux/tests/test_smoke.sh $te'
+              if [ "$NO_SMOKE" = true ]; then
+                echo "smoke test skipped: the agent cannot start under qemu-$QEMU"
+              else
+                sh ports/linux/tests/test_smoke.sh $te
+              fi'
 
       - uses: actions/upload-artifact@v4
         with:
