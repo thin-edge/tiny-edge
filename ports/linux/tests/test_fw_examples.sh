@@ -152,6 +152,7 @@ if command -v curl >/dev/null && command -v python3 >/dev/null; then
 	cat >"$work/updater.py" <<'PY'
 import http.server
 import os
+import socketserver
 import sys
 
 answers = {"/fw/check": (409, "held\nthe line is running\n"),
@@ -180,9 +181,11 @@ class Updater(http.server.BaseHTTPRequestHandler):
         pass
 
 
-server = http.server.HTTPServer(("127.0.0.1", 0), Updater)
+# Not HTTPServer: it looks up its own name first, which can take longer than
+# the wait below on macOS.
+server = socketserver.TCPServer(("127.0.0.1", 0), Updater)
 with open(sys.argv[1] + ".part", "w") as f:
-    f.write("url=http://127.0.0.1:%d/fw\n" % server.server_port)
+    f.write("url=http://127.0.0.1:%d/fw\n" % server.server_address[1])
 os.rename(sys.argv[1] + ".part", sys.argv[1])
 server.serve_forever()
 PY
