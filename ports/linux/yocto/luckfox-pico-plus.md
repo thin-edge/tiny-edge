@@ -165,8 +165,24 @@ To go back to the vendor's system, start again with step 1, then:
 sudo ./upgrade_tool uf update.img
 ```
 
-The BOOT button works whatever is in the flash, so a failed attempt can be
-repeated.
+### If BOOT does nothing
+
+The BOOT button is read by the software in the flash, not by the chip. This
+image's first-stage loader reads it, and enters Maskrom mode by itself when it
+finds no U-Boot. Neither has been tried on a board yet.
+
+A loader that stops earlier leaves the board without USB. The chip then enters
+Maskrom mode only if it cannot read the flash when it gets power:
+
+1. Unplug the board and take out the SD card.
+2. Connect pin 6 (clock) of the flash chip to ground, for example to the metal
+   cover of the SD card slot. The chip is next to the BOOT button. With the USB
+   socket at the top, pin 6 is on the side of the button, second from the
+   bottom. Do not touch pin 8, the top one: it carries power.
+3. Plug in the USB cable, wait two seconds, and remove the connection.
+4. Go on with step 2 above.
+
+This can damage the board.
 
 ## After the first boot
 

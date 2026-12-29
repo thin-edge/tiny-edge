@@ -1,0 +1,166 @@
+Subject: [PATCH] rockchip: rv1106: get into USB download mode without the boot ROM's help
+
+The boot ROM of the RV1103 and RV1106 enters its USB download mode only when it
+finds no valid loader in the flash, or when the loader asks for it. Holding the
+BOOT button did nothing on a Pico Plus whose SPL found no U-Boot: the button is
+an analog input that software has to read.
+
+- Build the code that returns to the boot ROM into SPL.
+- Read the BOOT button in SPL.
+- Enter the download mode when SPL finds no U-Boot.
+
+Upstream-Status: Inappropriate [depends on the out-of-tree RV1106 support]
+---
+diff --git a/arch/arm/mach-rockchip/Kconfig b/arch/arm/mach-rockchip/Kconfig
+index 72ced909..f1dfe759 100644
+--- a/arch/arm/mach-rockchip/Kconfig
++++ b/arch/arm/mach-rockchip/Kconfig
+@@ -491,6 +491,7 @@ config ROCKCHIP_RK3588
+ config ROCKCHIP_RV1106
+ 	bool "Support Rockchip RV1106"
+ 	select CPU_V7A
++	select ROCKCHIP_BROM_HELPER
+ 	select SPL
+ 	select SUPPORT_SPL
+ 	select SPL_LOAD_FIT
+diff --git a/arch/arm/mach-rockchip/rv1106/rv1106.c b/arch/arm/mach-rockchip/rv1106/rv1106.c
+index cb9abf40..75385e0f 100644
+--- a/arch/arm/mach-rockchip/rv1106/rv1106.c
++++ b/arch/arm/mach-rockchip/rv1106/rv1106.c
+@@ -8,6 +8,9 @@
+ #include <init.h>
+ #include <debug_uart.h>
+ #include <asm/io.h>
++#include <asm/arch-rockchip/boot_mode.h>
++#include <asm/arch-rockchip/cru_rv1106.h>
++#include <asm/arch-rockchip/hardware.h>
+ #include <configs/rv1106_common.h>
+ #include <linux/delay.h>
+ 
+@@ -158,6 +161,75 @@ void board_debug_uart_init(void)
+ }
+ 
+ #ifndef CONFIG_TPL_BUILD
++#ifdef CONFIG_SPL_BUILD
++#define RV1106_CRU			((struct rv1106_cru *)0xff3a0000)
++
++#define SARADC_BASE			0xff3c0000
++#define SARADC_CONV_CON			0x0000
++#define SARADC_START_SINGLE		0x30	/* channel 0 */
++#define SARADC_T_PD_SOC			0x0004
++#define SARADC_T_DAS_SOC		0x000c
++#define SARADC_END_INT_EN		0x0104
++#define SARADC_END_INT_ST		0x0110
++#define SARADC_DATA0			0x0120
++
++/*
++ * The BOOT button pulls SARADC_IN0 to ground through 100 ohm, against 10k to
++ * 1.8 V: about 10 of 1023.
++ *
++ * This is a register sequence because SPL has no ADC driver, and because the
++ * clock driver cannot divide down to the 1 MHz that driver asks for.
++ */
++#define BOOT_KEY_MAX			40
++
++static int boot_key_pressed(void)
++{
++	int i, wait;
++
++	/* 24 MHz / 8 */
++	writel(0x00070007, &RV1106_CRU->peri_clksel_con[6]);
++	writel(0x20, SARADC_BASE + SARADC_T_PD_SOC);
++	writel(0xc, SARADC_BASE + SARADC_T_DAS_SOC);
++	writel(0x00010001, SARADC_BASE + SARADC_END_INT_EN);
++
++	for (i = 0; i < 3; i++) {
++		writel(0x1, SARADC_BASE + SARADC_END_INT_ST);
++		writel((0x3f << 16) | SARADC_START_SINGLE,
++		       SARADC_BASE + SARADC_CONV_CON);
++		/* A few microseconds; SPL has no timer yet, so count reads */
++		for (wait = 0; wait < 100000; wait++) {
++			if (readl(SARADC_BASE + SARADC_END_INT_ST) & 0x1)
++				break;
++		}
++		/* No result is not a pressed button */
++		if (wait == 100000)
++			return 0;
++		if ((readl(SARADC_BASE + SARADC_DATA0) & 0x3ff) > BOOT_KEY_MAX)
++			return 0;
++	}
++
++	return 1;
++}
++
++/*
++ * Restart into the boot ROM's USB download mode: after the reset, SPL finds
++ * the flag in save_boot_params() and returns to the boot ROM with it.
++ */
++static void rv1106_enter_download(void)
++{
++	writel(BOOT_BROM_DOWNLOAD, CONFIG_ROCKCHIP_BOOT_MODE_REG);
++	writel(0xfdb9, &RV1106_CRU->glb_srst_fst);
++	while (1)
++		;
++}
++
++/* Without a U-Boot to start, wait on USB and not in an endless loop. */
++void spl_boot_failed(void)
++{
++	rv1106_enter_download();
++}
++#endif
++
+ int arch_cpu_init(void)
+ {
+ #ifdef CONFIG_SPL_BUILD
+@@ -232,6 +304,9 @@ int arch_cpu_init(void)
+ 	/* Improve VENC QOS PRIORITY */
+ 	writel(0x303, QOS_VENC_BASE + QOS_PRIORITY);
+ 
++	if (boot_key_pressed())
++		rv1106_enter_download();
++
+ #endif
+ 
+ 	/* reset sdmmc0 to prevent power leak */
+diff --git a/common/spl/spl.c b/common/spl/spl.c
+index fd915d95..49f35ac7 100644
+--- a/common/spl/spl.c
++++ b/common/spl/spl.c
+@@ -121,6 +121,10 @@ int __weak booti_setup(ulong image, ulong *relocated_addr, ulong *size, bool for
+ #endif
+ 
+ /* Weak default function for arch specific fixups to the spl_image_info */
++void __weak spl_boot_failed(void)
++{
++}
++
+ void __weak spl_perform_arch_fixups(struct spl_image_info *spl_image)
+ {
+ }
+@@ -779,6 +783,7 @@ void board_init_r(gd_t *dummy1, ulong dummy2)
+ 			       ret);
+ 		else
+ 			puts(PHASE_PROMPT "failed to boot from all boot devices\n");
++		spl_boot_failed();
+ 		hang();
+ 	}
+ 
+diff --git a/include/spl.h b/include/spl.h
+index 06dc2836..818c3178 100644
+--- a/include/spl.h
++++ b/include/spl.h
+@@ -1118,6 +1118,13 @@ int board_return_to_bootrom(struct spl_image_info *spl_image,
+  */
+ ulong board_spl_fit_size_align(ulong size);
+ 
++/**
++ * spl_boot_failed() - called when no boot device has a next stage
++ *
++ * SPL hangs if this returns.
++ */
++void spl_boot_failed(void);
++
+ /**
+  * spl_perform_arch_fixups() - arch specific callback before processing the
+  *                        boot-payload

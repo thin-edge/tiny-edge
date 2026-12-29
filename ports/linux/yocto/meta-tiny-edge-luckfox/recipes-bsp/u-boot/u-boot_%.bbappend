@@ -5,6 +5,7 @@ SRC_URI:append:luckfox-pico-plus-ab = " \
     file://tiny-edge-ab.cfg \
     file://tiny-edge-ab.env \
     file://rv1106-luckfox-pico-plus-u-boot.dtsi \
+    file://0100-rockchip-rv1106-usb-download-mode.patch \
 "
 
 do_configure:prepend:luckfox-pico-plus-ab() {
