@@ -104,9 +104,68 @@ Then erase the whole NAND, and write these files from
 | `0x20000` | `u-boot.img` |
 | `0x120000` | `tiny-edge-image-ab-*.ubiab` |
 
-[luckfox-yocto](https://github.com/rzeldent/luckfox-yocto) has a script for
-it over USB (`flash_spi_nand.sh`) and the steps from an SD card
-(`flash_spi_nand.md`). Both are for the Pico Mini; the offsets are the same.
+The next section does it over USB.
+
+## Flash over USB
+
+Nobody has run these steps on a Pico Plus yet. They follow
+[luckfox-yocto's script](https://github.com/rzeldent/luckfox-yocto/blob/main/flash_spi_nand.sh)
+for the Pico Mini, which has the same chip and the same offsets.
+
+You need, beside the three files above:
+
+- Rockchip's `upgrade_tool`, from
+  [Luckfox's flashing page](https://wiki.luckfox.com/Luckfox-Pico-Plus-Mini/Flash-image/).
+  There is a version for macOS and one for Linux (x86-64). It is closed source.
+- The vendor's `Luckfox_Pico_Plus_Flash_*.zip`, linked on the same page. Its
+  `update.img` restores the board, and its `download.bin` is the loader that
+  `upgrade_tool` needs.
+
+1. Unplug the board and take out the SD card. Hold BOOT, plug the USB cable
+   into the computer, and release BOOT.
+2. Check that the board is there. `ld` must list one device, in Maskrom mode:
+
+   ```sh
+   sudo ./upgrade_tool ld
+   ```
+
+3. Load the loader. This writes nothing to the flash:
+
+   ```sh
+   sudo ./upgrade_tool db download.bin
+   ```
+
+4. Erase the flash. From here on, the vendor's system is gone:
+
+   ```sh
+   sudo ./upgrade_tool el 0x0 0x40000
+   ```
+
+5. Write the files, the first-stage loader last. Offsets are in sectors of 512
+   bytes. Stop if a command fails:
+
+   ```sh
+   sudo ./upgrade_tool wl 0x900 tiny-edge-image-ab-luckfox-pico-plus-ab.rootfs.ubiab
+   sudo ./upgrade_tool wl 0x100 u-boot.img
+   sudo ./upgrade_tool wl 0x0 idbloader.img
+   ```
+
+6. Restart the board:
+
+   ```sh
+   sudo ./upgrade_tool rd
+   ```
+
+The serial console shows `A/B: slot A`, then the kernel, then a login.
+
+To go back to the vendor's system, start again with step 1, then:
+
+```sh
+sudo ./upgrade_tool uf update.img
+```
+
+The BOOT button works whatever is in the flash, so a failed attempt can be
+repeated.
 
 ## After the first boot
 
