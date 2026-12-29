@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# shellcheck shell=sh disable=SC2034
+#
+# Read by /etc/init.d/tiny-edge. The Cumulocity domain in /data/c8y-url wins
+# over c8y.url in /etc/tiny-edge/tiny-edge.conf: an update replaces /etc, and
+# leaves /data alone.
+if [ -r /data/c8y-url ]; then
+	read -r c8y_url </data/c8y-url || :
+	case $c8y_url in
+	"") ;;
+	*[!A-Za-z0-9.:-]* | -*) echo "tiny-edge: /data/c8y-url is not a host name" >&2 ;;
+	*) TINY_EDGE_OPTS="-t $c8y_url" ;;
+	esac
+fi

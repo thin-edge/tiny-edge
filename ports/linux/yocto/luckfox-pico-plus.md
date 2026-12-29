@@ -71,9 +71,9 @@ TINY_EDGE_C8Y_URL = "example.cumulocity.com"
 TINY_EDGE_IMAGE_VERSION = "1.0.0"
 ```
 
-Set `TINY_EDGE_C8Y_URL` in the first image and in every bundle. `/etc` is part
-of the slot: a domain that you only add on the device is missing after the
-next update, which is then rolled back because it cannot reach Cumulocity.
+`TINY_EDGE_C8Y_URL` can also stay empty: set the domain on the device then, as
+[After the first boot](#after-the-first-boot) shows. Do not set it in `/etc`,
+which each update replaces.
 
 The image has no login. For SSH while you develop, add
 `CORE_IMAGE_EXTRA_INSTALL = "dropbear"` and a key or password of your own.
@@ -107,6 +107,17 @@ Then erase the whole NAND, and write these files from
 [luckfox-yocto](https://github.com/rzeldent/luckfox-yocto) has a script for
 it over USB (`flash_spi_nand.sh`) and the steps from an SD card
 (`flash_spi_nand.md`). Both are for the Pico Mini; the offsets are the same.
+
+## After the first boot
+
+If the image has no Cumulocity domain, or the device needs another one, write
+it to the data volume. Updates keep it:
+
+```sh
+echo example.cumulocity.com > /data/c8y-url
+/etc/init.d/tiny-edge restart
+cat /data/tiny-edge/registration-url    # open it to register the device
+```
 
 ## Update
 
