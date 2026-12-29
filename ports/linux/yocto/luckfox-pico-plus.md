@@ -71,6 +71,10 @@ TINY_EDGE_C8Y_URL = "example.cumulocity.com"
 TINY_EDGE_IMAGE_VERSION = "1.0.0"
 ```
 
+Set `TINY_EDGE_C8Y_URL` in the first image and in every bundle. `/etc` is part
+of the slot: a domain that you only add on the device is missing after the
+next update, which is then rolled back because it cannot reach Cumulocity.
+
 The image has no login. For SSH while you develop, add
 `CORE_IMAGE_EXTRA_INSTALL = "dropbear"` and a key or password of your own.
 
