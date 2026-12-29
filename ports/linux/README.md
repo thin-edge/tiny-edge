@@ -588,12 +588,52 @@ and the rollback of an image that does not reach Cumulocity stay with the
 agent: a handler cannot turn them off. While `verify` runs, the agent
 refuses a restart and another firmware update.
 
-[examples/firmware/handler/](examples/firmware/handler/) has complete
-handlers for RAUC and for an application directory. To try a step by hand:
+To try a step by hand:
 
 ```sh
 TINY_EDGE_OLD_VERSION=1.0 TINY_EDGE_NEW_VERSION=1.1 /usr/lib/tiny-edge/firmware-rauc check; echo $?
 ```
+
+### The handlers that come with it
+
+`cmake --install` puts these into `/usr/lib/tiny-edge/`; the sources are in
+[examples/firmware/handler/](examples/firmware/handler/). They need no
+editing, and the head of each one lists its settings.
+
+| Handler | Installer | Reboot | An image that fails |
+|---|---|---|---|
+| `firmware-rauc` | RAUC, `.raucb` bundles | Yes | The bootloader takes the old slot |
+| `firmware-mender` | Mender's client in standalone mode, `.mender` Artifacts | Yes | `mender-update rollback` |
+| `firmware-openwrt` | `sysupgrade` | It flashes in place of the reboot | **Stays**: OpenWrt has one image |
+| `firmware-http` | An updater of yours, with an HTTP interface on the device | As you set | The updater's `/rollback` |
+| `firmware-app-dir` | `tiny-edge-ab`, an application directory | None | `tiny-edge-ab rollback` |
+
+- **Your own checks.** The RAUC, Mender, and OpenWrt handlers run
+  `/etc/tiny-edge/hooks/firmware-check` and
+  `/etc/tiny-edge/hooks/firmware-verify` in those steps, when they exist and
+  are executable. Exit 0 passes; the last line printed is the reason.
+- **OpenWrt.** Add `/etc/tiny-edge/` to `/etc/sysupgrade.conf`: the flash
+  would otherwise remove the device's key and certificate, and the `check`
+  step refuses the update without it. With nothing to roll back to, a
+  failing `firmware-verify` is only logged, and an image that does not
+  reach Cumulocity restarts every 15 minutes until it does.
+- **Mender.** Turn off its own service: tiny-edge starts the updates.
+- **HTTP.** Each step is a `POST` to `http://127.0.0.1:8088/firmware/<step>`,
+  and the body of `install` is the image. A 2xx answer passes, and the
+  response's last line is the reason of a failure. It needs `curl`; the
+  head of the script has the details.
+
+### Who downloads the image
+
+The agent does, always, with its own token, and the installer gets a local
+file. The token is not given to the installer, which has no way to send it
+in most cases, and the image's address is not either: Cumulocity answers
+it only with a token.
+
+So the device needs room for one image in `firmware.image_dir`, beside the
+slot it is written to. On a device with little flash, point it at a tmpfs
+(`/tmp`) when there is enough memory. `sysupgrade` needs the file in `/tmp`
+in any case.
 
 ### RAUC
 
@@ -684,8 +724,9 @@ Each installer's full configuration is in
   `firmware.version` makes every update look rolled back. `--check` warns
   about it.
 - Either the bootloader rolls back, or `firmware.rollback_command` or the
-  handler's `rollback` step does. With none of them, an image that cannot connect is never rolled back: the
-  agent restarts the device every 15 minutes until the image connects.
+  handler's `rollback` step does. With none of them, an image that cannot
+  connect is never rolled back: the agent restarts the device every 15
+  minutes until the image connects.
 - The install command must not reboot the system itself: the agent
   reboots once the command has ended. A reboot during the command makes
   the next start report the operation failed.

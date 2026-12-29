@@ -97,15 +97,39 @@ root=$work/root
 mkdir -p "$root/etc" "$root/tiny-edge"
 cp "$bin" "$root/tiny-edge/tiny-edge"
 cp "$linux/tests/test_smoke.sh" "$root/tiny-edge/"
-chmod 755 "$root/tiny-edge/tiny-edge"
+cp "$linux/examples/firmware/handler/openwrt" "$root/tiny-edge/firmware-openwrt"
+chmod 755 "$root/tiny-edge/tiny-edge" "$root/tiny-edge/firmware-openwrt"
 cat >"$root/tiny-edge/run-tests.sh" <<'EOF'
 #!/bin/sh
 cd /tiny-edge
 echo "== $(uname -m) $(uname -r), $(. /etc/openwrt_release && echo "$DISTRIB_DESCRIPTION")"
 echo "== byte order: $(printf '\001\000' | hexdump -e '1/2 "%04x"' 2>/dev/null) (0100 big-endian, 0001 little-endian)"
 ./tiny-edge --version
-sh ./test_smoke.sh ./tiny-edge
-echo "TINY-EDGE-OPENWRT-RESULT: $?"
+result=0
+sh ./test_smoke.sh ./tiny-edge || result=1
+
+# The firmware handler with OpenWrt's own sysupgrade. The emulated board
+# cannot be flashed, so the install step has to pass on that refusal.
+expect() { # <status> <last line, or -> <step>
+	rc=0
+	out=$(./firmware-openwrt "$3" 2>&1) || rc=$?
+	last=$(echo "$out" | tail -n 1)
+	if [ $rc -eq "$1" ] && { [ "$2" = - ] || [ "$last" = "$2" ]; }; then
+		echo "ok: firmware-openwrt $3: $rc $last"
+	else
+		echo "FAIL: firmware-openwrt $3: $rc $out"
+		result=1
+	fi
+}
+mkdir -p /etc/tiny-edge/state /tmp/tiny-edge
+echo key >/etc/tiny-edge/state/key
+expect 1 "sysupgrade would not keep /etc/tiny-edge: add it to /etc/sysupgrade.conf" check
+echo /etc/tiny-edge/ >>/etc/sysupgrade.conf
+expect 0 - check
+echo "not an image" >/tmp/tiny-edge/image
+export TINY_EDGE_IMAGE=/tmp/tiny-edge/image
+expect 1 "Firmware upgrade is not implemented for this platform." install
+echo "TINY-EDGE-OPENWRT-RESULT: $result"
 EOF
 cat >"$root/etc/rc.local" <<'EOF'
 # Added by tiny-edge's ports/linux/tests/openwrt/run.sh.

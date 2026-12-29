@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# A tiny-edge firmware handler for Mender's client in standalone mode, for
+# Artifacts (.mender) that update the root file system. Needs no editing:
+# your own checks go into the optional hooks firmware-check and
+# firmware-verify.
+#
+#   firmware.handler = /usr/lib/tiny-edge/firmware-mender
+#   firmware.version_command = . /etc/os-release && echo "$VERSION_ID"
+#   restart.command = /sbin/reboot
+#   agent.state_dir = <a directory on the data partition>
+#
+# Turn off Mender's own service (mender-updated, or mender-client before
+# version 4): tiny-edge starts the updates.
+set -eu
+
+hook() {
+	h=${TINY_EDGE_HOOKS:-/etc/tiny-edge/hooks}/firmware-$1
+	if [ -x "$h" ]; then "$h" "$1"; fi
+}
+
+# The command was called mender before version 4.
+if command -v mender-update >/dev/null; then mender="mender-update"; else mender="mender"; fi
+
+# Commit or roll back. Status 2 is "no update in progress": an earlier try
+# of the same step did it.
+finish() {
+	rc=0
+	"$mender" "$1" || rc=$?
+	[ $rc -eq 0 ] || [ $rc -eq 2 ] || exit $rc
+}
+
+case $1 in
+check) hook check ;;
+# Mender checks the signature, when it has a verification key, and writes
+# the other partition. It does not reboot.
+install) "$mender" install "$TINY_EDGE_IMAGE" ;;
+verify) hook verify ;;
+commit) finish commit ;;
+# The agent reboots afterwards.
+rollback) finish rollback ;;
+esac

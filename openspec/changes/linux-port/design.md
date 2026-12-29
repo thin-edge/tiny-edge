@@ -601,6 +601,9 @@ turn off the deadline.
 - **The last line of output is the reason**, and only that: no control
   flow depends on what a tool prints.
 - **Unknown steps pass** (exit 0), so a later agent can add one.
+- **The agent downloads the image**, and the installer gets a file. The
+  image's address needs the device's token, which Mender's client and
+  `sysupgrade` cannot send, and which should not leave the agent.
 
 ### Firmware version
 
@@ -917,6 +920,15 @@ are fixed here, without any Linux code and without an interface change:
 
 Core changes, each its own change:
 
+- Installing without room for the whole image: the agent serves it on the
+  loopback interface, at an address that is random and valid for one
+  update, and passes requests on to Cumulocity with its token and their
+  `Range` header. It covers every installer that takes a URL (RAUC, which
+  reads ranges, Mender, and SWUpdate) with one mechanism, as thin-edge.io's
+  proxy does. To check first: that Cumulocity serves any range of a
+  binary, since the client only asks for `bytes=0-`. The smaller
+  alternative, the download on the handler's standard input, is enough for
+  Mender (`mender-update install -`) but not for RAUC.
 - Advertise `c8y_Firmware` only when an installer is configured. Today
   the core advertises a feature that is built in, so a device without a
   handler or `firmware.install_command` fails the operation before the

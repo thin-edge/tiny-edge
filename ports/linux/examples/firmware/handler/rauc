@@ -1,44 +1,29 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 #
-# A tiny-edge firmware handler for RAUC: every step of an update in one
-# script. Install it as /usr/lib/tiny-edge/firmware-rauc, owned by root,
-# mode 0755, in every image, and set firmware.handler to it.
+# A tiny-edge firmware handler for RAUC. Needs no editing: your own checks
+# go into the optional hooks firmware-check and firmware-verify.
 #
-# The agent runs it with the step as $1. Exit 0 goes on; anything else
-# fails the step, and the last line printed is the reason in Cumulocity.
+#   firmware.handler = /usr/lib/tiny-edge/firmware-rauc
+#   firmware.version_command = . /etc/os-release && echo "$VERSION_ID"
+#   restart.command = /sbin/reboot
+#   agent.state_dir = <a directory on the data partition>
+#
+# Turn off rauc-mark-good.service: the commit step decides.
 set -eu
 
-# Your application's own signs of being busy and being healthy.
-busy_file=/run/my-app/busy
-health_url=http://127.0.0.1:8080/health
+# A program of yours, when there is one: its last line is the reason.
+hook() {
+	h=${TINY_EDGE_HOOKS:-/etc/tiny-edge/hooks}/firmware-$1
+	if [ -x "$h" ]; then "$h" "$1"; fi
+}
 
 case $1 in
-check)
-	# Before the download: is this a good moment?
-	if [ -e "$busy_file" ]; then
-		echo "the machine is running" >&2
-		exit 1
-	fi
-	;;
-install)
-	# RAUC checks the bundle's signature and picks the slot.
-	rauc install "$TINY_EDGE_IMAGE"
-	;;
-verify)
-	# In the new image, once it has reached Cumulocity. Tried again for
-	# firmware.verify_timeout seconds, so the application can start.
-	if ! wget -q -T 5 -O /dev/null "$health_url"; then
-		echo "my-app does not answer on $health_url" >&2
-		exit 1
-	fi
-	;;
-commit)
-	rauc status mark-good
-	;;
-rollback)
-	# In the new image, when it was refused or never confirmed. The agent
-	# reboots afterwards, and the bootloader takes the other slot.
-	rauc status mark-bad
-	;;
+check) hook check ;;
+# RAUC checks the bundle's signature and picks the slot.
+install) rauc install "$TINY_EDGE_IMAGE" ;;
+verify) hook verify ;;
+commit) rauc status mark-good ;;
+# The agent reboots afterwards, and the bootloader takes the other slot.
+rollback) rauc status mark-bad ;;
 esac

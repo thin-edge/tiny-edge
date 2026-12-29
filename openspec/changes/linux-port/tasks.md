@@ -86,4 +86,5 @@ tasks of their own (3.12, 3.13). POSIX port changes are tasks of their own
 - [x] 6.1 Core: the optional hooks `firmware_request` and `firmware_reason`, and `-EAGAIN` from `firmware_confirm_check`; another update is refused while the test boot is undecided
 - [x] 6.2 `firmware.handler` and `firmware.verify_timeout`: one script for check, install, verify, commit, and rollback, with the reason of a failure in the operation; an image that fails `verify` is rolled back at once
 - [x] 6.3 `tests/test_fw_handler.c` (the core's flow with a real script), `tests/test_fw_examples.sh`, and `examples/firmware/handler/` for RAUC and an application directory
-- [ ] 6.4 A firmware update with a handler against a tenant, and with RAUC on a device
+- [x] 6.4 Handlers for Mender, OpenWrt, and an updater with an HTTP interface, beside RAUC's; all installed as `lib/tiny-edge/firmware-<installer>`, with the optional hooks `firmware-check` and `firmware-verify`; `tests/openwrt/run.sh` runs the OpenWrt one's `check` and a refused `install` with the real `sysupgrade`
+- [ ] 6.5 A firmware update with a handler against a tenant, and with RAUC, Mender, and OpenWrt on a device

@@ -172,6 +172,14 @@ if(TEDGE_LINUX_INSTALL_SYSV)
     DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/init.d RENAME tiny-edge)
 endif()
 
+# The firmware handlers, as <prefix>/lib/tiny-edge/firmware-<installer>.
+if(TEDGE_FIRMWARE_UPDATE)
+  foreach(_handler app-dir http mender openwrt rauc)
+    install(PROGRAMS examples/firmware/handler/${_handler}
+      DESTINATION lib/tiny-edge RENAME firmware-${_handler})
+  endforeach()
+endif()
+
 # The example configuration, 0600, only when there is none: an install
 # never replaces a device's settings.
 set(_conf_dir ${CMAKE_INSTALL_FULL_SYSCONFDIR}/tiny-edge)

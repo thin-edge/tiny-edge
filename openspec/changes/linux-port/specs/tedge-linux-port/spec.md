@@ -342,6 +342,13 @@ retries SHALL stay with the agent.
   the new image runs `rollback` whatever trial boots are left, and the old
   image keeps running
 
+#### Scenario: OpenWrt would lose the device's identity
+
+- **WHEN** `firmware-openwrt` is the handler, and `sysupgrade` would not
+  keep `/etc/tiny-edge`
+- **THEN** the `check` step fails, saying so, and nothing is downloaded or
+  flashed
+
 ### Requirement: Local programs send telemetry through a socket
 
 The agent SHALL listen on a Unix datagram socket at `local.socket`
