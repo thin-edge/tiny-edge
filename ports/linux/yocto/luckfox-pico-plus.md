@@ -106,9 +106,52 @@ Then erase the whole NAND, and write these files from
 
 The next section does it over USB.
 
+## Try the loader first
+
+A board in Maskrom mode can run the first-stage loader from memory. Nothing is
+written to the flash, so the vendor's system stays, and with it a BOOT button
+that works. Not tried on a board yet.
+
+You need the files of the next section, and preferably a 3.3 V serial adapter
+on the console (115200 baud): board pin 1 (`1B2_D`, transmit) to the adapter's
+receive pin, and pin 3 (`GND`) to its ground.
+
+1. Pack the loader into a file for `upgrade_tool`:
+
+   ```sh
+   ./luckfox-usb-loader.py download.bin idbloader.img test-loader.bin
+   ```
+
+2. Unplug the board. Hold BOOT, plug in the USB cable, and **release BOOT**:
+   the loader reads the button too.
+3. Run it, and watch the console and the USB devices of the computer:
+
+   ```sh
+   sudo ./upgrade_tool ld
+   sudo ./upgrade_tool db test-loader.bin
+   ```
+
+`upgrade_tool` waits for an answer that this loader does not give, so it may
+report an error. What counts is what the board does:
+
+| Board | Meaning |
+|---|---|
+| The console shows `U-Boot SPL`, then `failed to boot from all boot devices`. USB goes away and comes back in Maskrom mode | The loader runs, finds no U-Boot where the vendor's layout has none, and gets back to Maskrom mode |
+| USB goes away and the vendor's system starts | The loader runs and restarts the board, but the request for Maskrom mode is lost |
+| USB goes away and stays away | The loader hangs. Do not flash it |
+| USB does not go away | The loader was not started |
+
+Unplug the board to get back to the vendor's system.
+
+This does not show that the loader can start U-Boot from the flash, or that
+U-Boot and Linux work.
+
 ## Flash over USB
 
-Nobody has run these steps on a Pico Plus yet. They follow
+The writing works on a Pico Plus, but no image has started on one yet: the
+first attempt had a loader that did not know the flash chip, and left the board
+without USB. Try the loader from memory first, as the next section says. The
+steps follow
 [luckfox-yocto's script](https://github.com/rzeldent/luckfox-yocto/blob/main/flash_spi_nand.sh)
 for the Pico Mini, which has the same chip and the same offsets.
 
