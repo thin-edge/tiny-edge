@@ -684,6 +684,14 @@ Turn off any service that marks the slot good at every boot
 unconfirmed boot lasts up to 15 minutes, so with 3 boot attempts the old
 slot is back after 45 minutes in the worst case.
 
+**The bootloader must count only unconfirmed boots.** RAUC's example script
+for U-Boot counts every boot and relies on that service to reset the count:
+without it, a healthy device changes to its old slot after 3 ordinary
+reboots. Set `boot-attempts=9` and `boot-attempts-primary=3` in RAUC's
+`system.conf`, and let the script lower the count only when it is 3 or less.
+[tiny-edge-ab.env](yocto/meta-tiny-edge-luckfox/recipes-bsp/u-boot/files/tiny-edge-ab.env)
+does.
+
 ### SWUpdate
 
 With U-Boot's `bootcount` and `upgrade_available`:

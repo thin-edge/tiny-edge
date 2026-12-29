@@ -1,0 +1,160 @@
+# A/B updates on the Luckfox Pico Plus
+
+The layer `meta-tiny-edge-luckfox` builds an image for the Luckfox Pico Plus
+(RV1103, 128 MB of SPI NAND) with two root file systems. Cumulocity sends an
+update, RAUC writes it to the slot that is not running, and U-Boot goes back
+to the old slot when the new one does not reach Cumulocity.
+
+**Not run on a board yet.** See [What was tested](#what-was-tested), and
+[Before you flash](#before-you-flash).
+
+## Flash layout
+
+| MTD partition | Size | Holds |
+|---|---|---|
+| `spl` | 128 KiB | The first-stage loader |
+| `uboot` | 1 MiB | U-Boot. An update does not touch it |
+| `ubi` | The rest | The UBI volumes below |
+
+| UBI volume | Size | Holds |
+|---|---|---|
+| `uboot_env`, `uboot_env_r` | 124 KiB each | U-Boot's environment, twice |
+| `rootfs_a`, `rootfs_b` | 48 MiB each | A root file system with its kernel (`TINY_EDGE_SLOT_MIB`) |
+| `data` | What is left, about 20 MiB | `/data`: the device's key and certificate, and RAUC's status |
+
+An image larger than a slot fails the build.
+
+## Build
+
+You need a Linux machine with about 100 GB of free disk. The layers, all on
+their `wrynose` branch (BitBake on `2.18`):
+
+```sh
+git clone -b 2.18 https://git.openembedded.org/bitbake
+for u in https://git.openembedded.org/openembedded-core \
+	https://git.openembedded.org/meta-openembedded \
+	https://git.yoctoproject.org/meta-arm \
+	https://git.yoctoproject.org/meta-rockchip \
+	https://github.com/rauc/meta-rauc \
+	https://github.com/rzeldent/meta-rv110x; do
+	git clone -b wrynose "$u"
+done
+git clone https://github.com/thin-edge/tiny-edge.git
+ln -s ../bitbake openembedded-core/bitbake
+
+. openembedded-core/oe-init-build-env build
+for l in meta-openembedded/meta-oe meta-arm/meta-arm-toolchain \
+	meta-arm/meta-arm meta-rockchip meta-rv110x meta-rauc \
+	tiny-edge/ports/linux/yocto/meta-tiny-edge \
+	tiny-edge/ports/linux/yocto/meta-tiny-edge-luckfox; do
+	bitbake-layers add-layer "../$l"
+done
+```
+
+Updates are signed. Create the key once, keep it secret, and back it up: a
+device accepts only bundles signed with it.
+
+```sh
+mkdir -m 700 ~/tiny-edge-keys
+openssl req -x509 -newkey rsa:4096 -nodes -days 7300 -subj "/CN=tiny-edge bundles" \
+	-keyout ~/tiny-edge-keys/key.pem -out ~/tiny-edge-keys/cert.pem
+```
+
+In `conf/local.conf`:
+
+```bitbake
+MACHINE = "luckfox-pico-plus-ab"
+DISTRO = "luckfox"
+DISTRO_FEATURES:append = " rauc"
+TINY_EDGE_RAUC_KEYS = "/home/you/tiny-edge-keys"
+TINY_EDGE_C8Y_URL = "example.cumulocity.com"
+TINY_EDGE_IMAGE_VERSION = "1.0.0"
+```
+
+The image has no login. For SSH while you develop, add
+`CORE_IMAGE_EXTRA_INSTALL = "dropbear"` and a key or password of your own.
+
+```sh
+bitbake tiny-edge-image-ab    # the first image: a .ubiab file
+bitbake tiny-edge-bundle-ab   # an update: a .raucb file
+```
+
+## Before you flash
+
+Flashing replaces everything in the NAND: the vendor's system, `/oem`, and
+`/userdata`. Before you do:
+
+- Copy what you need from the board, and get the vendor's image, with which
+  Rockchip's tool restores it over USB.
+- Have a USB serial adapter on UART2 (115200). Without it, you do not see
+  why a board does not start.
+- Check the NAND: `cat /sys/class/mtd/mtd0/{writesize,erasesize}` must say
+  2048 and 131072.
+
+Then erase the whole NAND, and write these files from
+`tmp/deploy/images/luckfox-pico-plus-ab/`:
+
+| Offset | File |
+|---|---|
+| `0x0` | `idbloader` |
+| `0x20000` | `u-boot` |
+| `0x120000` | `tiny-edge-image-ab-*.ubiab` |
+
+[luckfox-yocto](https://github.com/rzeldent/luckfox-yocto) has a script for
+it over USB (`flash_spi_nand.sh`) and the steps from an SD card
+(`flash_spi_nand.md`). Both are for the Pico Mini; the offsets are the same.
+
+## Update
+
+1. Raise `TINY_EDGE_IMAGE_VERSION` and build `tiny-edge-bundle-ab`.
+2. Add the `.raucb` file to Cumulocity's firmware repository, with exactly
+   that version.
+3. Install it on the device from Device management.
+
+RAUC streams the bundle into the other slot, so the device needs no room for
+it. The new image gets 3 boots, of up to 15 minutes each, to reach
+Cumulocity.
+
+## How a slot is picked
+
+U-Boot reads RAUC's variables (`fw_printenv` shows them): `BOOT_ORDER`, and
+the boots each slot has left.
+
+| `BOOT_x_LEFT` | Meaning |
+|---|---|
+| 9 | Confirmed. Reboots do not lower it, and write nothing to the flash |
+| 3 to 1 | On trial: each boot takes one |
+| 0 | Not used |
+
+A slot whose kernel does not load is skipped. When neither boots, both are
+tried again.
+
+## Limits
+
+- **A new image without a working agent.** When Linux runs but tiny-edge does
+  not, nothing reboots the device. Each power cycle uses up one of the 3
+  boots, and then the old image is back.
+- **A hang before the watchdog starts.** A kernel panic reboots after 10
+  seconds. The watchdog covers the time from the init script on; a kernel
+  that hangs before that needs a power cycle.
+- **U-Boot is not updated**, and is not redundant.
+- **Files outside `/data`** do not survive an update.
+- **Memory.** The board has 64 MB. RAUC runs without its D-Bus service to
+  save some of it.
+
+## What was tested
+
+- BitBake resolved the image and the bundle, with every task (a dry run),
+  and unpacked the recipes this layer adds to, except the kernel and U-Boot.
+- U-Boot, with meta-rv110x's patches and this layer's settings, compiled for
+  the board.
+- The boot script ran in U-Boot's simulator, on a simulated 128 MB NAND with
+  an image from this layer's image class: first boot, ordinary reboots, a
+  trial that runs out, a confirmation, a damaged slot, and two damaged slots.
+- RAUC 1.15.2 with this layer's `system.conf` wrote the values that the boot
+  script expects, and accepted a signed bundle.
+- The board's device tree compiled with the watchdog.
+
+Not tested: a complete build, and anything on a board, such as the kernel,
+the network, the watchdog, streaming within the board's memory, and a real
+update.

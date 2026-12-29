@@ -32,6 +32,10 @@ The systemd unit or the init script is installed and enabled, following
 The recipe builds the commit in `SRCREV`, not your checkout. To build your
 own changes, use `devtool modify tiny-edge`.
 
+For a complete A/B image, see [the Luckfox Pico
+Plus](luckfox-pico-plus.md): its layer, `meta-tiny-edge-luckfox`, also shows
+what another board needs.
+
 ## What was tested
 
 BitBake of both releases parsed the recipe and fetched and unpacked its

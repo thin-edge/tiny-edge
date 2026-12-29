@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# The watchdog, which resets a hanging system, and the clock: the board has
+# no battery for it, and TLS needs the right time.
+#
+### BEGIN INIT INFO
+# Provides:          tiny-edge-ab
+# Required-Start:    $network
+# Required-Stop:
+# Default-Start:     2 3 4 5
+# Default-Stop:
+# Short-Description: Watchdog and clock for the A/B image
+### END INIT INFO
+
+NTP_SERVER=pool.ntp.org
+# shellcheck disable=SC1091
+[ -r /etc/default/tiny-edge-ab ] && . /etc/default/tiny-edge-ab
+
+case "$1" in
+start)
+	if [ -c /dev/watchdog ]; then
+		watchdog -T 30 -t 10 /dev/watchdog
+	else
+		echo "tiny-edge-ab: no /dev/watchdog" >&2
+	fi
+	ntpd -p "$NTP_SERVER"
+	;;
+stop)
+	# The watchdog stays, so that a shutdown that hangs still ends.
+	killall ntpd 2>/dev/null
+	;;
+restart)
+	"$0" stop
+	ntpd -p "$NTP_SERVER"
+	;;
+*)
+	echo "usage: $0 {start|stop|restart}" >&2
+	exit 1
+	;;
+esac
+exit 0

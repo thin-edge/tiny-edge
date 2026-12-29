@@ -13,7 +13,8 @@
 # the device needs no room for it. That takes a bundle in the verity or crypt
 # format, RAUC built with streaming, and a kernel with NBD.
 #
-# Turn off rauc-mark-good.service: the commit step decides.
+# Turn off rauc-mark-good.service: the commit step decides. The bootloader must
+# then count only unconfirmed boots: see RAUC in ports/linux/README.md.
 set -eu
 
 # A program of yours, when there is one: its last line is the reason.
