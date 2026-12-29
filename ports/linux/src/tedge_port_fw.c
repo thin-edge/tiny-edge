@@ -218,7 +218,7 @@ static void reason_save(const char *text)
 {
 	char line[REASON_SIZE];
 
-	snprintf(line, sizeof(line), "%s", text);
+	snprintf(line, sizeof(line), "%.*s", (int)sizeof(line) - 1, text);
 	utf8_clean(line);
 	if (tedge_posix_write_file(reason_path, line, strlen(line), 0600) != 0) {
 		TEDGE_LOG_WRN("firmware: cannot write %s", reason_path);
