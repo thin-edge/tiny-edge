@@ -281,6 +281,8 @@ install -m 0755 tiny-edge.init /etc/init.d/tiny-edge
 /etc/init.d/tiny-edge start
 ```
 
+For a Yocto image, use the layer in [yocto/](yocto/README.md).
+
 ### systemd
 
 The unit runs the agent as root, restarts it 5 s after it ends, and does
