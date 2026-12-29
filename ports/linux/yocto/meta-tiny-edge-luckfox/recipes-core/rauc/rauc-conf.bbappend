@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-FILESEXTRAPATHS:prepend:luckfox-pico-plus-ab := "${THISDIR}/files:"
+# The keyring is found by its name (RAUC_KEYRING_FILE). An absolute path would
+# be unpacked with its directories, where the recipe does not look.
+FILESEXTRAPATHS:prepend:luckfox-pico-plus-ab := "${THISDIR}/files:${TINY_EDGE_RAUC_KEYS}:"
 
 python () {
     if d.getVar('MACHINE') == 'luckfox-pico-plus-ab' and not d.getVar('TINY_EDGE_RAUC_KEYS'):

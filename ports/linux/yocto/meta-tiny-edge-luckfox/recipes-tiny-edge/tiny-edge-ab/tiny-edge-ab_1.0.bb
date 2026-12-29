@@ -12,6 +12,8 @@ inherit update-rc.d
 INITSCRIPT_NAME = "tiny-edge-ab"
 INITSCRIPT_PARAMS = "defaults 20 80"
 
+# Nothing to compile: no toolchain needed.
+INHIBIT_DEFAULT_DEPS = "1"
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 
