@@ -218,8 +218,44 @@ static void to_log(void)
 	CHECK(tedge_linux_run(&cmd) == 0);
 }
 
+/* More environment, over the agent's own; and the last line kept. */
+static void environment_and_last_line(void)
+{
+	const char *const env[] = { "TE_NEW=a b", "TE_OLD=new", NULL };
+	char last[12];
+	struct tedge_linux_cmd cmd = {
+		.command = "echo \"$TE_NEW,$TE_OLD,${PATH:+path}\"",
+		.timeout_s = 5,
+		.out_fd = -1,
+		.out = out,
+		.out_len = sizeof(out),
+		.env = env,
+	};
+
+	setenv("TE_OLD", "old", 1);
+	setenv("TE_OLDER", "kept", 1);
+	CHECK(tedge_linux_run(&cmd) == 0);
+	CHECK(strcmp(out, "a b,new,path\n") == 0);
+	cmd.command = "echo $TE_OLDER";
+	CHECK(tedge_linux_run(&cmd) == 0);
+	CHECK(strcmp(out, "kept\n") == 0);
+	cmd.out = NULL;
+	cmd.last = last;
+	cmd.last_len = sizeof(last);
+	cmd.command = "echo one; echo two three four; echo; echo '  '";
+	CHECK(tedge_linux_run(&cmd) == 0);
+	CHECK(strcmp(last, "two three f") == 0);
+	cmd.command = "printf 'no newline'";
+	CHECK(tedge_linux_run(&cmd) == 0);
+	CHECK(strcmp(last, "no newline") == 0);
+	cmd.command = "exit 1";
+	CHECK(tedge_linux_run(&cmd) == 1);
+	CHECK(last[0] == '\0');
+}
+
 int main(void)
 {
+	environment_and_last_line();
 	status_and_output();
 	timeout();
 	child_state();

@@ -60,6 +60,9 @@ struct agent_config {
 	char *fw_name;
 	char *fw_version;
 	char *fw_version_command;
+	/* One program for every step, instead of the three commands. */
+	char *fw_handler;
+	unsigned int fw_verify_timeout;
 	char *fw_install_command;
 	unsigned int fw_install_timeout;
 	char *fw_commit_command;

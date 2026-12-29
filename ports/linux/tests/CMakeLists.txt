@@ -23,6 +23,7 @@ tiny_edge_test(vitals)
 tiny_edge_test(identity)
 if(TEDGE_FIRMWARE_UPDATE)
   tiny_edge_test(fw_e2e)
+  tiny_edge_test(fw_handler)
 endif()
 # The supported operations follow the features: on and off.
 tiny_edge_test(features)
@@ -37,3 +38,6 @@ add_test(NAME smoke COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.sh
 # The example A/B installer (examples/firmware/ab-dir).
 add_test(NAME ab_update COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_ab_update.sh
   ${CMAKE_CURRENT_SOURCE_DIR}/../examples/firmware/ab-dir)
+# The example firmware handlers (examples/firmware/handler).
+add_test(NAME fw_examples COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_fw_examples.sh
+  ${CMAKE_CURRENT_SOURCE_DIR}/../examples/firmware)

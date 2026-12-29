@@ -577,6 +577,31 @@ The state machine (`src/tedge_fw_state.c`) is pure: it reads the state,
 `V`, and the configuration and returns what to do. It is unit-tested
 without a device; the command runner is tested with small shell scripts.
 
+### The firmware handler
+
+`firmware.handler` is one program for every step, beside the separate
+commands. The alternatives were a workflow engine as in thin-edge.io (a
+parser, templates, and a second dialect to maintain, whose steps are
+scripts all the same) and an embedded Lua (about 170 KB, a quarter of the
+binary, to call command-line installers). The steps and their order are
+the agent's, so a user's flow does not need checking, and a script cannot
+turn off the deadline.
+
+- **The core gains two optional hooks**, `firmware_request` (before the
+  download, on its thread) and `firmware_reason`, and
+  `firmware_confirm_check` may return `-EAGAIN`. The port interface and
+  the other ports are unchanged.
+- **`verify` has a thread of its own.** The confirm hook runs on the
+  client's thread, which must keep the session alive. It repeats, since an
+  application needs time to start.
+- **A refused image does not wait for the deadline.** Its trial boots are
+  marked as used up, and the agent resets 5 s after the failure is sent.
+- **The reason is a file** (`<state_dir>/firmware/reason`), so the old
+  image can report why the new one was rolled back.
+- **The last line of output is the reason**, and only that: no control
+  flow depends on what a tool prints.
+- **Unknown steps pass** (exit 0), so a later agent can add one.
+
 ### Firmware version
 
 At start the agent works out the firmware name and version once:
@@ -892,14 +917,10 @@ are fixed here, without any Linux code and without an interface change:
 
 Core changes, each its own change:
 
-- A port-supplied failure reason for `firmware.h`, so a failed install
-  command's reason reaches the operation instead of the core's generic
-  `could not request the update (-5)`. Today the reason is in the agent's
-  log (the `tedge-log` type).
-- Advertise `c8y_Firmware` only when an install command is configured.
-  Today the core advertises a feature that is built in, so a device
-  without `firmware.install_command` fails the operation at `fw_begin`
-  ("firmware update is not configured on this device" in the log).
+- Advertise `c8y_Firmware` only when an installer is configured. Today
+  the core advertises a feature that is built in, so a device without a
+  handler or `firmware.install_command` fails the operation before the
+  download ("firmware update is not configured on this device").
   `--check` and the daemon warn about it.
 - Delete the "operation running" marker before
   `tedge_port_fw_request_trial()`, so power lost during the install is

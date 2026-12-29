@@ -46,6 +46,9 @@ static int64_t last_progress_at;
 static int last_progress_percent;
 static int64_t last_progress_bytes;
 static bool job_running;
+/* The application has not decided about the test boot yet (-EAGAIN). */
+static bool confirm_waiting;
+static int64_t confirm_asked_at;
 
 static tedge_port_thread_t dl_thread;
 TEDGE_PORT_STACK_DEFINE(dl_stack, TEDGE_FIRMWARE_STACK_SIZE);
@@ -58,10 +61,56 @@ static void post(enum tedge_fw_event_type type, const char *fmt, ...)
 	struct tedge_fw_event ev = { .type = type };
 	va_list ap;
 
+	int n;
+
 	va_start(ap, fmt);
-	vsnprintf(ev.text, sizeof(ev.text), fmt, ap);
+	n = vsnprintf(ev.text, sizeof(ev.text), fmt, ap);
 	va_end(ap);
+	if (n >= (int)sizeof(ev.text)) {
+		/* Cut: not in the middle of a UTF-8 character. */
+		size_t end = sizeof(ev.text) - 1;
+		size_t start = end;
+
+		while (start > 0 && ((unsigned char)ev.text[start - 1] & 0xC0) == 0x80) {
+			start--;
+		}
+		if (start > 0 && (unsigned char)ev.text[start - 1] >= 0xC0) {
+			unsigned char lead = (unsigned char)ev.text[start - 1];
+			size_t need = (lead >= 0xF0) ? 4 : (lead >= 0xE0) ? 3 : 2;
+
+			if (end - (start - 1) < need) {
+				ev.text[start - 1] = '\0';
+			}
+		}
+	}
 	(void)tedge_port_msgq_put(&fw_events, &ev);
+}
+
+/* The application's words. Static, as the threads' stacks are small: the
+ * download's thread uses it while job_running, the client's only when not. */
+static char app_text[128];
+
+/* Why the update failed, into @ref app_text, when the application knows. */
+static bool app_reason(void)
+{
+	const struct tedge_hooks *hooks = tedge_hook_table();
+
+	app_text[0] = '\0';
+	return hooks != NULL && hooks->firmware_reason != NULL &&
+	       hooks->firmware_reason(app_text, sizeof(app_text),
+				      hooks->user_data) == 0 &&
+	       app_text[0] != '\0';
+}
+
+/* The operation's failure: the application's reason, or else @p what and
+ * the error. */
+static void post_failed(const char *what, int err)
+{
+	if (app_reason()) {
+		post(TEDGE_FW_FAILED, "%s", app_text);
+	} else {
+		post(TEDGE_FW_FAILED, "%s (%d)", what, err);
+	}
 }
 
 int tedge_fw_poll_event(struct tedge_fw_event *ev)
@@ -265,6 +314,7 @@ static void download_thread(void *arg)
 		.progress = report_progress,
 		.timeout_ms = 120000,
 	};
+	const struct tedge_hooks *hooks = tedge_hook_table();
 	int64_t t0 = tedge_port_uptime_ms();
 	int ret;
 
@@ -278,6 +328,23 @@ static void download_thread(void *arg)
 	/* The first message waits for the response headers, so that it can
 	 * state the size like every other one. */
 
+	if (hooks != NULL && hooks->firmware_request != NULL) {
+		app_text[0] = '\0';
+		ret = hooks->firmware_request(job.name, job.version, app_text,
+					      sizeof(app_text), hooks->user_data);
+		if (ret != 0) {
+			TEDGE_LOG_WRN("firmware: the application refused %s (%d): %s",
+				job.version, ret, app_text);
+			publish_progress("failed", -1, 0,
+					 "the application refused it");
+			post(TEDGE_FW_FAILED, "%s", (app_text[0] != '\0')
+				     ? app_text
+				     : "the application refused the update");
+			job_running = false;
+			return;
+		}
+	}
+
 	ret = tedge_port_fw_begin();
 	if (ret == 0) {
 		ret = tedge_download(&dl_req);
@@ -287,7 +354,7 @@ static void download_thread(void *arg)
 	}
 	if (ret != 0) {
 		publish_progress("failed", -1, 0, "download failed");
-		post(TEDGE_FW_FAILED, "download failed (%d)", ret);
+		post_failed("download failed", ret);
 		job_running = false;
 		return;
 	}
@@ -303,7 +370,7 @@ static void download_thread(void *arg)
 	if (ret != 0) {
 		marker_clear();
 		publish_progress("failed", -1, 0, "could not request the update");
-		post(TEDGE_FW_FAILED, "could not request the update (%d)", ret);
+		post_failed("could not request the update", ret);
 		job_running = false;
 		return;
 	}
@@ -374,6 +441,11 @@ int tedge_fw_request(const char *line, char *reason, size_t rlen)
 		snprintf(reason, rlen, "an update is already running");
 		return -EBUSY;
 	}
+	if (confirm_waiting) {
+		/* The other slot holds the only image to go back to. */
+		snprintf(reason, rlen, "the running image is not confirmed yet");
+		return -EBUSY;
+	}
 #if defined(TEDGE_LOG_UPLOAD)
 	/* The HTTP client's buffers are static: one transfer at a time. */
 	if (tedge_log_busy()) {
@@ -433,6 +505,8 @@ void tedge_fw_on_connected(void)
 	bool confirmed = tedge_port_fw_is_confirmed();
 	char *sep;
 
+	confirm_waiting = false;
+
 	/* A reconnect while this boot's own update is still running (the
 	 * download, or the moments between writing the marker and the reset)
 	 * must leave the marker alone: it is for the next boot to judge. Read
@@ -462,9 +536,14 @@ void tedge_fw_on_connected(void)
 		 * installed: MCUboot reverted it. */
 		TEDGE_LOG_WRN("firmware: %s did not come up; running %s", job.version,
 			version);
-		post(TEDGE_FW_REVERTED,
-		     "%s was rolled back; the device is running %s", job.version,
-		     version);
+		if (app_reason()) {
+			post(TEDGE_FW_REVERTED, "%s was rolled back to %s: %s",
+			     job.version, version, app_text);
+		} else {
+			post(TEDGE_FW_REVERTED,
+			     "%s was rolled back; the device is running %s",
+			     job.version, version);
+		}
 		publish_progress("failed", -1, image_total, "rolled back");
 		marker_clear();
 		return;
@@ -478,13 +557,24 @@ void tedge_fw_on_connected(void)
 	if (hooks != NULL && hooks->firmware_confirm_check != NULL) {
 		int rc = hooks->firmware_confirm_check(hooks->user_data);
 
+		if (rc == -EAGAIN) {
+			confirm_waiting = true;
+			confirm_asked_at = tedge_port_uptime_ms();
+			return;
+		}
 		if (rc != 0) {
 			TEDGE_LOG_WRN("firmware: the application refused %s (%d); it "
 				"will be rolled back on the next reset",
 				job.version, rc);
-			post(TEDGE_FW_FAILED,
-			     "the application refused %s; it will be rolled back",
-			     job.version);
+			if (app_reason()) {
+				post(TEDGE_FW_FAILED,
+				     "%s; %s will be rolled back", app_text,
+				     job.version);
+			} else {
+				post(TEDGE_FW_FAILED,
+				     "the application refused %s; it will be rolled back",
+				     job.version);
+			}
 			publish_progress("failed", -1, 0,
 					 "the application refused it");
 			return; /* leave it unconfirmed on purpose */
@@ -502,5 +592,13 @@ void tedge_fw_on_connected(void)
 		post(TEDGE_FW_INSTALLED, "%s", job.version);
 		publish_progress("done", 100, image_total, NULL);
 		marker_clear();
+	}
+}
+
+void tedge_fw_poll_confirm(void)
+{
+	if (confirm_waiting &&
+	    tedge_port_uptime_ms() - confirm_asked_at >= 1000) {
+		tedge_fw_on_connected();
 	}
 }

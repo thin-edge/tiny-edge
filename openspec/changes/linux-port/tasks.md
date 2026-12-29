@@ -80,3 +80,10 @@ tasks of their own (3.12, 3.13). POSIX port changes are tasks of their own
 - [x] 5.3 Big-endian `mips` (ath79 routers) in `build-static.sh`'s defaults, the size budget, the README, and CI; CI runs `--version` and `--check` only, since `getifaddrs()` hangs under qemu-user for a big-endian guest on a little-endian host (a bare `getifaddrs()` program hangs the same way)
 - [x] 5.4 `tests/openwrt/run.sh`: the smoke test for `mips` on OpenWrt 24.10.8 (Malta, big-endian) in `qemu-system-mips`, with the binary and the test added to the initramfs; in CI's `mips` job and runnable on macOS or Linux. `test_smoke.sh` reads modes with `ls -ld` where there is no `stat`, and sleeps whole seconds where `sleep` takes only integers (OpenWrt's BusyBox)
 - [x] 5.5 `mipsel` on OpenWrt too: `tests/openwrt/run.sh` picks the little- or big-endian Malta image from the binary's ELF header; CI runs it for both MIPS targets
+
+## 6. The firmware handler
+
+- [x] 6.1 Core: the optional hooks `firmware_request` and `firmware_reason`, and `-EAGAIN` from `firmware_confirm_check`; another update is refused while the test boot is undecided
+- [x] 6.2 `firmware.handler` and `firmware.verify_timeout`: one script for check, install, verify, commit, and rollback, with the reason of a failure in the operation; an image that fails `verify` is rolled back at once
+- [x] 6.3 `tests/test_fw_handler.c` (the core's flow with a real script), `tests/test_fw_examples.sh`, and `examples/firmware/handler/` for RAUC and an application directory
+- [ ] 6.4 A firmware update with a handler against a tenant, and with RAUC on a device

@@ -3,6 +3,7 @@
 | Directory | What it shows |
 |---|---|
 | [docker/](docker/) | The agent in a container, to try it against a tenant from a laptop, firmware update included |
+| [firmware/handler/](firmware/handler/) | One script for every step of a firmware update, with a check before the download and a health check after it: for RAUC, and for the application directory |
 | [firmware/ab-dir/](firmware/ab-dir/) | Firmware update of an application directory with two slots, with no reboot: `tiny-edge-ab` |
 | [firmware/rauc/](firmware/rauc/) | Firmware update with RAUC on an A/B root file system |
 | [firmware/swupdate/](firmware/swupdate/) | Firmware update with SWUpdate and U-Boot's boot counter |
@@ -73,7 +74,8 @@ Cumulocity is rolled back with `tiny-edge-ab rollback` after 3 starts.
 
 ## Firmware update on a device
 
-tiny-edge does not install images itself: it runs commands you configure,
+tiny-edge does not install images itself: it runs a script or commands you
+configure,
 and keeps the same trial, confirm, and rollback model as on a
 microcontroller. [Firmware update](../README.md#firmware-update) in the
 port's README describes the flow and its rules. Each directory under

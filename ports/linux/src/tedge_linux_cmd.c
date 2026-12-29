@@ -23,6 +23,7 @@
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -89,7 +90,7 @@ static void child_close_from(int first, int max_fd)
 }
 
 _Noreturn static void child(int in_fd, int out_fd, int max_fd,
-			    char *const argv[])
+			    char *const argv[], char *const envp[])
 {
 	static const int reset[] = { SIGPIPE, SIGTERM, SIGINT, SIGHUP,
 				     SIGCHLD, SIGQUIT, SIGUSR1, SIGUSR2 };
@@ -108,8 +109,42 @@ _Noreturn static void child(int in_fd, int out_fd, int max_fd,
 		_exit(126);
 	}
 	child_close_from(3, max_fd);
-	(void)execve("/bin/sh", argv, environ);
+	(void)execve("/bin/sh", argv, envp);
 	_exit(127);
+}
+
+/* The agent's environment with @p extra over it. Made before fork(): the
+ * child must not allocate. The strings are not copied. */
+static char **make_env(const char *const *extra)
+{
+	size_t n = 0, m = 0, used = 0;
+	char **env;
+
+	while (environ[n] != NULL) {
+		n++;
+	}
+	while (extra[m] != NULL) {
+		m++;
+	}
+	env = calloc(n + m + 1, sizeof(*env));
+	if (env == NULL) {
+		return NULL;
+	}
+	for (size_t i = 0; i < n; i++) {
+		bool replaced = false;
+
+		for (size_t j = 0; j < m && !replaced; j++) {
+			replaced = strncmp(environ[i], extra[j],
+					   strcspn(extra[j], "=") + 1) == 0;
+		}
+		if (!replaced) {
+			env[used++] = environ[i];
+		}
+	}
+	for (size_t j = 0; j < m; j++) {
+		env[used++] = (char *)extra[j];
+	}
+	return env;
 }
 
 /* Output kept as lines for the log. */
@@ -117,6 +152,8 @@ struct line_log {
 	const char *name;
 	char buf[256];
 	size_t used;
+	char *last;
+	size_t last_len;
 };
 
 static void log_flush_line(struct line_log *l)
@@ -124,6 +161,10 @@ static void log_flush_line(struct line_log *l)
 	if (l->used > 0) {
 		l->buf[l->used] = '\0';
 		TEDGE_LOG_INF("%s: %s", l->name, l->buf);
+		if (l->last != NULL && l->last_len > 0 &&
+		    l->buf[strspn(l->buf, " ")] != '\0') {
+			snprintf(l->last, l->last_len, "%s", l->buf);
+		}
 		l->used = 0;
 	}
 }
@@ -212,7 +253,10 @@ int tedge_linux_run(const struct tedge_linux_cmd *cmd)
 	bool capture = cmd->out_fd < 0 || to_file;
 	off_t file_size = 0;
 	bool timed_out = false, eof = !capture, reaped = false;
-	struct line_log lines = { .name = cmd->name ? cmd->name : "command" };
+	struct line_log lines = { .name = cmd->name ? cmd->name : "command",
+				  .last = cmd->last,
+				  .last_len = cmd->last_len };
+	char **env = NULL;
 	bool cmd_failed_write = false;
 	bool lost = false;
 	size_t kept = 0;
@@ -225,6 +269,9 @@ int tedge_linux_run(const struct tedge_linux_cmd *cmd)
 	}
 	if (cmd->out != NULL && cmd->out_len > 0) {
 		cmd->out[0] = '\0';
+	}
+	if (cmd->last != NULL && cmd->last_len > 0) {
+		cmd->last[0] = '\0';
 	}
 	argv[0] = "/bin/sh";
 	argv[1] = "-c";
@@ -256,10 +303,22 @@ int tedge_linux_run(const struct tedge_linux_cmd *cmd)
 		out_fd = cmd->out_fd;
 	}
 
+	if (cmd->env != NULL) {
+		env = make_env(cmd->env);
+		if (env == NULL) {
+			(void)close(in_fd);
+			if (capture) {
+				(void)close(pipefd[0]);
+				(void)close(pipefd[1]);
+			}
+			return -ENOMEM;
+		}
+	}
 	pid = fork();
 	if (pid == 0) {
-		child(in_fd, out_fd, max_fd, argv);
+		child(in_fd, out_fd, max_fd, argv, env != NULL ? env : environ);
 	}
+	free(env);
 	(void)close(in_fd);
 	if (capture) {
 		(void)close(pipefd[1]);

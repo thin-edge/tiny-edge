@@ -62,6 +62,14 @@ struct tedge_linux_cmd {
 	/** With neither, each line of output goes to the log, after this
 	 *  name ("install", "commit"). */
 	const char *name;
+	/** With the output in the log: the last line that is not blank is
+	 *  kept here too, NUL-terminated and cut to @p last_len. May be
+	 *  NULL. */
+	char *last;
+	size_t last_len;
+	/** More environment variables, "NAME=value", ending with NULL; they
+	 *  replace the agent's own of the same name. May be NULL. */
+	const char *const *env;
 };
 
 /**
@@ -109,8 +117,13 @@ struct tedge_linux_fw_config {
 	const char *state_dir;
 	/** Where the downloaded image is written. NULL: <state_dir>/firmware. */
 	const char *image_dir;
-	/** Installs the image whose path is $1. NULL: firmware update is not
-	 *  configured, and each request fails before the download. */
+	/** One program for every step, instead of the commands below: it is
+	 *  run with the step as $1 (check, install, verify, commit,
+	 *  rollback). An absolute path. NULL: the commands. */
+	const char *handler;
+	/** Installs the image whose path is $1. NULL, without a handler:
+	 *  firmware update is not configured, and each request fails before
+	 *  the download. */
 	const char *install_command;
 	/** Confirms the running image. NULL: nothing to run. */
 	const char *commit_command;
@@ -127,6 +140,11 @@ struct tedge_linux_fw_config {
 	unsigned int commit_timeout_s;
 	/** Seconds the rollback may take. 0: 300. */
 	unsigned int rollback_timeout_s;
+	/** Seconds the handler's verify step may keep failing before the image
+	 *  is refused. 0: 120. */
+	unsigned int verify_timeout_s;
+	/** Seconds between two tries of the verify step. 0: 10. */
+	unsigned int verify_interval_s;
 	/** Boots (starts, without @p reboots) of an unconfirmed image before
 	 *  the rollback command runs. 0: 1 with @p reboots, else 3. */
 	unsigned int trial_boots;
@@ -159,6 +177,37 @@ enum tedge_linux_fw_start {
  * @return A tedge_linux_fw_start value, or a negative errno.
  */
 int tedge_linux_fw_start(void);
+
+/**
+ * tedge_hooks::firmware_request: whether an update to @p version may start.
+ * Refuses when no installer is configured, or when the handler's check step
+ * fails. Call it before each update: the later steps are told @p name and
+ * @p version. Blocks while the step runs (60 s at most).
+ */
+int tedge_linux_fw_check(const char *name, const char *version, char *reason,
+			 size_t len);
+
+/**
+ * tedge_hooks::firmware_confirm_check: whether the new image is healthy, by
+ * the handler's verify step. The step runs on a thread of its own, again
+ * every verify_interval_s while it fails, for verify_timeout_s.
+ *
+ * @return 0 when it passed (or there is no handler), -EAGAIN while it runs,
+ *         -EIO when the image is refused. It is then rolled back at the next
+ *         start, without using up its trial boots: the application resets the
+ *         device soon after.
+ */
+int tedge_linux_fw_verify(void);
+
+/** tedge_hooks::firmware_reason: why the last update failed, kept in the
+ *  state directory so the old image can tell after a rollback.
+ *  @return 0, or -ENOENT. */
+int tedge_linux_fw_reason(char *buf, size_t len);
+
+/** Whether the handler can be run: a file that is executable, belongs to
+ *  root or this user, and that no one else can write to. @return 0, or a
+ *  negative errno with the reason in @p why. */
+int tedge_linux_fw_handler_ok(const char *path, char *why, size_t len);
 
 /** True while a firmware update is between its install and its confirm:
  *  a reset now must be a reboot (the firmware reboot), not only a new start

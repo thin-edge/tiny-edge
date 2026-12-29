@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# A tiny-edge firmware handler for an application directory with two slots
+# (../ab-dir/tiny-edge-ab), with no reboot. An image can bring its own
+# health check, hooks/health, run from the new slot.
+set -eu
+
+app=${TINY_EDGE_AB_DIR:-/opt/app}
+
+case $1 in
+check)
+	if [ -e "$app/hold" ]; then
+		echo "updates are on hold: $(cat "$app/hold")" >&2
+		exit 1
+	fi
+	;;
+install) exec tiny-edge-ab install "$TINY_EDGE_IMAGE" ;;
+verify)
+	if [ -x "$app/current/hooks/health" ]; then
+		exec "$app/current/hooks/health"
+	fi
+	;;
+commit) exec tiny-edge-ab commit ;;
+rollback) exec tiny-edge-ab rollback ;;
+esac

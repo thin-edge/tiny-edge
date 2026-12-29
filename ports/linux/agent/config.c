@@ -35,6 +35,7 @@ void config_defaults(struct agent_config *cfg)
 	cfg->vitals_interval = 300;
 	cfg->restart_timeout = 120;
 	cfg->fw_install_timeout = 1800;
+	cfg->fw_verify_timeout = 120;
 	cfg->local_socket = strdup(AGENT_DEFAULT_SOCKET);
 	cfg->local_group = strdup(AGENT_DEFAULT_GROUP);
 }
@@ -55,6 +56,7 @@ void config_free(struct agent_config *cfg)
 		&cfg->interface,	   &cfg->vitals_disk,
 		&cfg->restart_command,	   &cfg->fw_name,
 		&cfg->fw_version,	   &cfg->fw_version_command,
+		&cfg->fw_handler,
 		&cfg->fw_install_command,  &cfg->fw_commit_command,
 		&cfg->fw_rollback_command, &cfg->fw_reboot_command,
 		&cfg->fw_image_dir,	   &cfg->shell_allow,
@@ -173,6 +175,7 @@ static const struct str_key str_keys[] = {
 	STR("firmware.name", fw_name, false),
 	STR("firmware.version", fw_version, false),
 	STR("firmware.version_command", fw_version_command, false),
+	STR("firmware.handler", fw_handler, false),
 	STR("firmware.install_command", fw_install_command, false),
 	STR("firmware.commit_command", fw_commit_command, false),
 	STR("firmware.rollback_command", fw_rollback_command, false),
@@ -251,6 +254,14 @@ int config_set(struct agent_config *cfg, const char *key, const char *value,
 		if (!parse_seconds(value, 10, 86400, &cfg->fw_install_timeout)) {
 			return fail(err, errlen,
 				    "%s must be 10 to 86400 seconds", key);
+		}
+		return 0;
+	}
+	if (strcmp(key, "firmware.verify_timeout") == 0) {
+		/* Within the client's 15 minutes to confirm an image. */
+		if (!parse_seconds(value, 1, 600, &cfg->fw_verify_timeout)) {
+			return fail(err, errlen, "%s must be 1 to 600 seconds",
+				    key);
 		}
 		return 0;
 	}
@@ -571,17 +582,35 @@ int config_validate(const struct agent_config *cfg, char *err, size_t errlen)
 	if (cfg->vitals_disk != NULL && cfg->vitals_disk[0] != '/') {
 		return fail(err, errlen, "vitals.disk must be an absolute path");
 	}
-	if (cfg->fw_install_command != NULL && cfg->fw_reboot_command == NULL &&
-	    cfg->restart_command == NULL) {
+	if (cfg->fw_handler != NULL) {
+		if (cfg->fw_handler[0] != '/') {
+			return fail(err, errlen,
+				    "firmware.handler must be an absolute "
+				    "path, without arguments");
+		}
+		if (cfg->fw_install_command != NULL ||
+		    cfg->fw_commit_command != NULL ||
+		    cfg->fw_rollback_command != NULL) {
+			return fail(err, errlen,
+				    "firmware.handler replaces "
+				    "firmware.install_command, "
+				    "commit_command, and rollback_command: set "
+				    "one or the other");
+		}
+	}
+	if ((cfg->fw_install_command != NULL || cfg->fw_handler != NULL) &&
+	    cfg->fw_reboot_command == NULL && cfg->restart_command == NULL) {
 		/* An A/B installer only takes effect at a reboot: starting the
 		 * agent again would see the old version, report the update
 		 * as rolled back, and leave the bootloader set to the new
 		 * image. */
 		return fail(err, errlen,
-			    "firmware.install_command needs a reboot: set "
+			    "firmware.%s needs a reboot: set "
 			    "restart.command or firmware.reboot_command, or "
 			    "firmware.reboot_command = none for an installer "
-			    "that takes effect without one");
+			    "that takes effect without one",
+			    cfg->fw_handler != NULL ? "handler"
+						    : "install_command");
 	}
 	if (cfg->fw_image_dir != NULL && cfg->fw_image_dir[0] != '/') {
 		return fail(err, errlen,

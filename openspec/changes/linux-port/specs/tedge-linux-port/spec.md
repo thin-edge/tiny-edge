@@ -256,10 +256,10 @@ is rolled back and the operation reported as failed.
 
 - **WHEN** the install command exits with a status other than 0, or runs
   longer than `firmware.install_timeout`
-- **THEN** the operation fails with the core's generic reason and error
-  code (`could not request the update (-5)`), the agent's log (the
-  `tedge-log` type) holds the detail, the device does not restart, the
-  image file is deleted, and the old version keeps running
+- **THEN** the operation fails with the last line the command printed, or
+  how it ended (`install failed: ...`), the agent's log (the `tedge-log`
+  type) holds all of the output, the device does not restart, the image
+  file is deleted, and the old version keeps running
 
 #### Scenario: The new image does not confirm
 
@@ -302,12 +302,45 @@ is rolled back and the operation reported as failed.
 
 #### Scenario: Not configured
 
-- **WHEN** no `firmware.install_command` is set and an operator installs an
-  image
-- **THEN** the operation fails before the download with the core's generic
-  reason (`download failed (-95)`), and the agent's log says that firmware
-  update is not configured; the agent and `--check` warn about it at
-  start
+- **WHEN** neither `firmware.handler` nor `firmware.install_command` is set
+  and an operator installs an image
+- **THEN** the operation fails before the download, saying that firmware
+  update is not configured on the device; the agent and `--check` warn
+  about it at start
+
+### Requirement: One handler script can run every firmware step
+
+When `firmware.handler` is set, the agent SHALL run it for each step of an
+update, with the step as `$1` (`check`, `install`, `verify`, `commit`,
+`rollback`) and the versions, the image, and the contract's version in
+`TINY_EDGE_*` environment variables. It SHALL refuse a configuration that
+also sets the install, commit, or rollback command. It SHALL NOT run a
+handler that a user other than root or the agent's own can change. The
+last line a failed step printed SHALL be the operation's failure reason,
+as valid UTF-8. The confirm deadline, the reboots, and the limits on
+retries SHALL stay with the agent.
+
+#### Scenario: The check refuses
+
+- **WHEN** an operator installs an image and the `check` step exits with a
+  status other than 0
+- **THEN** the operation fails with the step's reason, and nothing is
+  downloaded
+
+#### Scenario: The application starts slowly
+
+- **WHEN** the new image reaches Cumulocity and `verify` fails at first,
+  and passes within `firmware.verify_timeout`
+- **THEN** the `commit` step runs and the operation succeeds; until then
+  the agent refuses a restart and another firmware update
+
+#### Scenario: The new image is not healthy
+
+- **WHEN** `verify` still fails at the end of `firmware.verify_timeout`
+- **THEN** the operation fails with the reason, the agent restarts the
+  device at once rather than at the confirm deadline, the next start of
+  the new image runs `rollback` whatever trial boots are left, and the old
+  image keeps running
 
 ### Requirement: Local programs send telemetry through a socket
 

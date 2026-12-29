@@ -30,6 +30,7 @@
 #include <grp.h>
 #include <limits.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -62,6 +63,8 @@ static char **restart_argv;
 static int sig_pipe[2] = { -1, -1 };
 static int local_fd = -1;
 static volatile sig_atomic_t restarting;
+/* The new image's verify step runs (the client's thread only). */
+static bool verifying;
 
 static char fw_name[48];
 static char fw_version[32];
@@ -210,6 +213,11 @@ static int on_restart_request(char *reason, size_t len, void *user_data)
 	char prog[128];
 
 	(void)user_data;
+	if (verifying) {
+		/* The bootloader could take it for a failed boot. */
+		snprintf(reason, len, "a firmware update is being verified");
+		return -EBUSY;
+	}
 	if (command != NULL && !program_runs(command, prog, sizeof(prog))) {
 		snprintf(reason, len, "the restart command's program (%s) is "
 			 "not executable on this device", prog);
@@ -217,6 +225,52 @@ static int on_restart_request(char *reason, size_t len, void *user_data)
 	}
 	return 0;
 }
+
+/* --- Firmware update -------------------------------------------------------- */
+
+#if defined(AGENT_FIRMWARE)
+static int on_firmware_request(const char *name, const char *version,
+			       char *reason, size_t len, void *user_data)
+{
+	(void)user_data;
+	return tedge_linux_fw_check(name, version, reason, len);
+}
+
+static int on_firmware_reason(char *reason, size_t len, void *user_data)
+{
+	(void)user_data;
+	return tedge_linux_fw_reason(reason, len);
+}
+
+/* The image is refused: roll it back now rather than at the deadline, once
+ * the operation's failure has left. */
+static void *refused_thread(void *arg)
+{
+	(void)arg;
+	sleep(5);
+	alog(LOG_WRN_, "firmware: restarting to roll the image back");
+	on_reset(NULL);
+	return NULL;
+}
+
+static int on_firmware_confirm_check(void *user_data)
+{
+	static bool resetting;
+	int ret = tedge_linux_fw_verify();
+	pthread_t thread;
+
+	(void)user_data;
+	verifying = ret == -EAGAIN;
+	if (ret != 0 && ret != -EAGAIN && !resetting) {
+		resetting = pthread_create(&thread, NULL, refused_thread,
+					   NULL) == 0;
+		if (resetting) {
+			(void)pthread_detach(thread);
+		}
+	}
+	return ret;
+}
+#endif
 
 /* --- Remote access ---------------------------------------------------------- */
 
@@ -501,10 +555,16 @@ static int warn_config(const char *config_path)
 		}
 	}
 #if defined(AGENT_FIRMWARE)
-	if (cfg.fw_install_command == NULL) {
+	if (cfg.fw_handler != NULL &&
+	    tedge_linux_fw_handler_ok(cfg.fw_handler, why, sizeof(why)) != 0) {
+		alog(LOG_WRN_, "%s: each firmware update fails", why);
+		warnings++;
+	}
+	if (cfg.fw_install_command == NULL && cfg.fw_handler == NULL) {
 		alog(LOG_WRN_, "firmware update is offered to Cumulocity but not "
-		     "configured (firmware.install_command): each request "
-		     "fails before the download");
+		     "configured (firmware.handler or "
+		     "firmware.install_command): each request fails before "
+		     "the download");
 		warnings++;
 	} else if (cfg.fw_version_command == NULL && cfg.fw_version != NULL) {
 		alog(LOG_WRN_, "firmware.version is a fixed string: a new "
@@ -554,6 +614,7 @@ static void print_check(void)
 	       fw_name);
 	printf("firmware.version = %s (Cumulocity's firmware version must "
 	       "match)\n", fw_version);
+	printf("firmware.handler = %s\n", shown(cfg.fw_handler));
 	printf("firmware.install_command = %s\n", shown(cfg.fw_install_command));
 	printf("firmware.commit_command = %s\n", shown(cfg.fw_commit_command));
 	printf("firmware.rollback_command = %s\n",
@@ -710,6 +771,11 @@ static int run_daemon(const char *config_path)
 		.on_state = on_state,
 		.restart_request = on_restart_request,
 		.remote_access_allow = on_remote_access_allow,
+#if defined(AGENT_FIRMWARE)
+		.firmware_confirm_check = on_firmware_confirm_check,
+		.firmware_request = on_firmware_request,
+		.firmware_reason = on_firmware_reason,
+#endif
 		.reset = on_reset,
 	};
 	struct tedge_posix_config pcfg = { 0 };
@@ -755,6 +821,8 @@ static int run_daemon(const char *config_path)
 
 	fw.state_dir = cfg.state_dir;
 	fw.image_dir = cfg.fw_image_dir;
+	fw.handler = cfg.fw_handler;
+	fw.verify_timeout_s = cfg.fw_verify_timeout;
 	fw.install_command = cfg.fw_install_command;
 	fw.commit_command = cfg.fw_commit_command;
 	fw.rollback_command = cfg.fw_rollback_command;

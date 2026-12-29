@@ -214,6 +214,22 @@ static void validate(void)
 		    "firmware.reboot_command = systemctl reboot\n") == 0);
 	CHECK(strcmp(config_fw_reboot_command(&cfg), "systemctl reboot") == 0);
 
+	/* A handler stands in for the commands, and needs a reboot too. */
+	CHECK(parse("firmware.handler = /usr/lib/h\n") == 0);
+	CHECK(config_validate(&cfg, err, sizeof(err)) == -1);
+	CHECK(strstr(err, "firmware.handler needs a reboot") != NULL);
+	CHECK(parse("firmware.handler = /usr/lib/h\nrestart.command = reboot\n"
+		    "firmware.verify_timeout = 30\n") == 0);
+	CHECK(config_validate(&cfg, err, sizeof(err)) == 0);
+	CHECK(cfg.fw_verify_timeout == 30);
+	CHECK(parse("firmware.handler = h\nrestart.command = reboot\n") == 0);
+	CHECK(config_validate(&cfg, err, sizeof(err)) == -1);
+	CHECK(parse("firmware.handler = /usr/lib/h\nrestart.command = reboot\n"
+		    "firmware.commit_command = x\n") == 0);
+	CHECK(config_validate(&cfg, err, sizeof(err)) == -1);
+	CHECK(parse("firmware.verify_timeout = 0\n") == -1);
+	CHECK(parse("firmware.verify_timeout = 601\n") == -1);
+
 	CHECK(parse("agent.state_dir = relative\n") == 0);
 	CHECK(config_validate(&cfg, err, sizeof(err)) == -1);
 	CHECK(parse("local.socket = relative.sock\n") == 0);

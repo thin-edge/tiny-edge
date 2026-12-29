@@ -39,7 +39,8 @@ registered beforehand gets its one-time password with `-o` or
 `c8y.one_time_password`, and needs no URL.
 
 Cumulocity offers firmware update for the device in every build that has
-it, but each request fails until `firmware.install_command` is set (see
+it, but each request fails until `firmware.handler` or
+`firmware.install_command` is set (see
 [Firmware update](#firmware-update)). The agent warns about it at start.
 
 To try the agent without a device, run it in Docker against your tenant,
@@ -205,12 +206,12 @@ Stripped static binaries, built with `build-static.sh` (zig 0.17.1, musl,
 
 | Target | Bytes |
 |---|---:|
-| `x86_64` | 731,744 |
-| `aarch64` | 729,624 |
-| `armv7` | 669,916 |
-| `armv6` | 666,872 |
-| `mipsel` | 959,304 |
-| `mips` | 959,768 |
+| `x86_64` | 739,440 |
+| `aarch64` | 737,528 |
+| `armv7` | 677,140 |
+| `armv6` | 674,176 |
+| `mipsel` | 969,432 |
+| `mips` | 967,416 |
 
 For comparison, on aarch64 the dynamic glibc build is about 660 KB with
 Debian 12's GCC and 724 KB with Ubuntu 24.04's (which turns on
@@ -361,6 +362,8 @@ last value. An unknown key is a warning. Flags win over the file.
 | `firmware.name` | `ID` from `/etc/os-release` | |
 | `firmware.version` | `VERSION_ID` from `/etc/os-release` | |
 | `firmware.version_command` | (none) | Its first line of output is the version |
+| `firmware.handler` | (none) | One script for every step, instead of the three commands below. An absolute path, without arguments |
+| `firmware.verify_timeout` | `120` | Seconds the handler's `verify` may keep failing, 1 to 600 |
 | `firmware.install_command` | (none: updates fail) | Installs the image, which is `$1` |
 | `firmware.install_timeout` | `1800` | Seconds, 10 to 86400 |
 | `firmware.commit_command` | (none) | Confirms the running image. 20 s limit |
@@ -500,9 +503,10 @@ is rolled back.
 1. The agent downloads the image to `firmware.image_dir`.
 2. It runs `firmware.install_command` with the image's path as `$1`. If the
    command fails or times out, the operation fails and nothing restarts.
-   The operation's failure text is the client's generic one (`could not
-   request the update (-5)`); the reason is in the agent's log, which
-   Cumulocity can fetch as the `tedge-log` log type.
+   The operation's failure text is the last line the command printed
+   (`install failed: signature verification failed`). All of its output is
+   in the agent's log, which Cumulocity can fetch as the `tedge-log` log
+   type.
 3. It runs `firmware.reboot_command` (by default `restart.command`).
 4. The new image starts the agent. Once it connects, the agent runs
    `firmware.commit_command`, and the operation succeeds.
@@ -513,6 +517,83 @@ is rolled back.
 The firmware state is a small file in `<state_dir>/firmware/`. With it the
 agent tells a reboot from its own restart, and asks again for a reboot
 that did not happen (3 times at most).
+
+The steps are either separate commands (RAUC, SWUpdate, and the others
+below), or one handler script, which can also refuse an update before the
+download and check the new image's health.
+
+### A handler script
+
+`firmware.handler` names one program that the agent runs for every step,
+with the step's name as `$1`:
+
+```sh
+#!/bin/sh
+set -eu
+case $1 in
+check)    [ ! -e /run/my-app/busy ] || { echo "the machine is running" >&2; exit 1; } ;;
+install)  rauc install "$TINY_EDGE_IMAGE" ;;
+verify)   wget -q -T 5 -O /dev/null http://127.0.0.1:8080/health ;;
+commit)   rauc status mark-good ;;
+rollback) rauc status mark-bad ;;
+esac
+```
+
+```
+firmware.handler = /usr/lib/tiny-edge/firmware-rauc
+firmware.version_command = . /etc/os-release && echo "$VERSION_ID"
+restart.command = /sbin/reboot
+agent.state_dir = /data/tiny-edge
+```
+
+| Step | Runs | When it fails | Limit |
+|---|---|---|---|
+| `check` | In the old image, before the download | The operation fails; nothing is downloaded | 60 s |
+| `install` | In the old image, after the download | The operation fails; nothing restarts | `firmware.install_timeout` |
+| `verify` | In the new image, once it has reached Cumulocity | Tried again every 10 s. At the limit, the operation fails and the image is rolled back at once | `firmware.verify_timeout` |
+| `commit` | In the new image, after `verify` | The image stays on trial until the 15 minutes are up | 20 s |
+| `rollback` | In the new image, after it was refused or used up its trial boots | Tried once more at the next start | 300 s |
+
+The rules for a handler:
+
+- Exit 0 goes on, and any other status fails the step. The last line it
+  printed, on either output, is the reason Cumulocity shows, cut to about
+  110 bytes: `check failed: the machine is running`.
+- Exit 0 for a step it does not know. A later version may add steps, and a
+  `case` without a default does this by itself. This also means that a
+  misspelled step passes: test each one.
+- Do not reboot in it: the agent does that, with
+  `firmware.reboot_command`.
+- A step can run more than once (power lost, a second try), so it must be
+  safe to repeat.
+- One update crosses two images: the old image's handler runs `check` and
+  `install`, and the new image's runs the rest. Ship it in every image, at
+  the same path.
+- It must be executable, belong to root or the agent's user, and not be
+  writable by others. The agent does not run it otherwise, and `--check`
+  warns.
+
+It finds in its environment:
+
+| Variable | Value | Steps |
+|---|---|---|
+| `TINY_EDGE_OLD_VERSION` | The version the update goes from | All |
+| `TINY_EDGE_NEW_VERSION` | The version the update goes to | All |
+| `TINY_EDGE_IMAGE` | The downloaded image's path | `install` |
+| `TINY_EDGE_FIRMWARE_NAME` | The firmware's name in Cumulocity | `check`, `install` |
+| `TINY_EDGE_HANDLER_API` | `1`. It changes only when existing handlers have to | All |
+
+The separate commands get the same variables. The time limit, the reboot,
+and the rollback of an image that does not reach Cumulocity stay with the
+agent: a handler cannot turn them off. While `verify` runs, the agent
+refuses a restart and another firmware update.
+
+[examples/firmware/handler/](examples/firmware/handler/) has complete
+handlers for RAUC and for an application directory. To try a step by hand:
+
+```sh
+TINY_EDGE_OLD_VERSION=1.0 TINY_EDGE_NEW_VERSION=1.1 /usr/lib/tiny-edge/firmware-rauc check; echo $?
+```
 
 ### RAUC
 
@@ -602,8 +683,8 @@ Each installer's full configuration is in
   `/etc/os-release`, or a `firmware.version_command` that reads it. A fixed
   `firmware.version` makes every update look rolled back. `--check` warns
   about it.
-- Either the bootloader rolls back, or `firmware.rollback_command` is set.
-  With neither, an image that cannot connect is never rolled back: the
+- Either the bootloader rolls back, or `firmware.rollback_command` or the
+  handler's `rollback` step does. With none of them, an image that cannot connect is never rolled back: the
   agent restarts the device every 15 minutes until the image connects.
 - The install command must not reboot the system itself: the agent
   reboots once the command has ended. A reboot during the command makes
@@ -620,10 +701,11 @@ Each installer's full configuration is in
   bundles and SWUpdate images are signed.
 - `firmware.image_dir` needs room for one image. A full disk fails the
   operation with a clear reason.
-- An install command with no way to reboot (no `restart.command`, no
+- An install command or a handler with no way to reboot (no `restart.command`, no
   `firmware.reboot_command`) is a configuration error.
-- Without `firmware.install_command`, Cumulocity still offers firmware
-  update for the device, and each request fails before the download.
+- Without a handler or `firmware.install_command`, Cumulocity still offers
+  firmware update for the device, and each request fails before the
+  download.
   The agent warns at start.
 
 ## Shell command and remote access
