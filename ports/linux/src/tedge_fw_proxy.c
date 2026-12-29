@@ -321,37 +321,36 @@ static int start(struct tedge_fw_proxy *p, int status)
 	t->resumable = t->length >= 0 && t->first >= 0;
 	memcpy(t->etag, r->etag, sizeof(t->etag));
 
-	n = (size_t)snprintf(out, size,
-			     "HTTP/1.1 %s\r\nContent-Type: %s\r\n"
+	n = tedge_appendf(out, size, 0,
+			  "HTTP/1.1 %s\r\nContent-Type: %s\r\n"
 			     "Cache-Control: no-store\r\nConnection: close\r\n",
 			     whole ? "200 OK" : "206 Partial Content",
 			     r->type[0] != '\0' ? r->type
 						: "application/octet-stream");
 	if (status == 206) {
-		n += (size_t)snprintf(out + n, size - n,
-				      "Accept-Ranges: bytes\r\n");
+		n = tedge_appendf(out, size, n, "Accept-Ranges: bytes\r\n");
 	}
 	if (!whole && ranged) {
-		n += (size_t)snprintf(out + n, size - n,
-				      "Content-Range: %s\r\n", r->range);
+		n = tedge_appendf(out, size, n, "Content-Range: %s\r\n", r->range);
 	}
 	if (r->etag[0] != '\0') {
-		n += (size_t)snprintf(out + n, size - n, "ETag: %s\r\n",
+		n = tedge_appendf(out, size, n, "ETag: %s\r\n",
 				      r->etag);
 	}
 	if (r->modified[0] != '\0') {
-		n += (size_t)snprintf(out + n, size - n,
-				      "Last-Modified: %s\r\n", r->modified);
+		n = tedge_appendf(out, size, n, "Last-Modified: %s\r\n", r->modified);
 	}
 	if (t->length >= 0) {
-		n += (size_t)snprintf(out + n, size - n,
-				      "Content-Length: %lld\r\n",
+		n = tedge_appendf(out, size, n, "Content-Length: %lld\r\n",
 				      (long long)t->length);
 	} else if (t->chunked) {
-		n += (size_t)snprintf(out + n, size - n,
-				      "Transfer-Encoding: chunked\r\n");
+		n = tedge_appendf(out, size, n, "Transfer-Encoding: chunked\r\n");
 	}
-	n += (size_t)snprintf(out + n, size - n, "\r\n");
+	n = tedge_appendf(out, size, n, "\r\n");
+	if (n >= size) {
+		t->fatal = true;
+		return -ENOSPC;
+	}
 	t->started = true;
 	return client_send(p, out, n);
 }
@@ -766,12 +765,16 @@ int tedge_fw_proxy_start(struct tedge_fw_proxy **proxy, const char *url,
 	if (ret != 0) {
 		goto fail;
 	}
-	n = (size_t)snprintf(p->path, sizeof(p->path), "/");
+	n = tedge_appendf(p->path, sizeof(p->path), 0, "/");
 	for (size_t i = 0; i < sizeof(secret); i++) {
-		n += (size_t)snprintf(p->path + n, sizeof(p->path) - n, "%02x",
-				      secret[i]);
+		n = tedge_appendf(p->path, sizeof(p->path), n, "%02x",
+				  secret[i]);
 	}
-	(void)snprintf(p->path + n, sizeof(p->path) - n, "/image");
+	n = tedge_appendf(p->path, sizeof(p->path), n, "/image");
+	if (n >= sizeof(p->path)) {
+		ret = -ENOSPC;
+		goto fail;
+	}
 
 	p->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
 	if (p->listen_fd < 0) {

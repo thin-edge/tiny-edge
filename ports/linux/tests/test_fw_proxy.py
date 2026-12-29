@@ -91,7 +91,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         size = len(DATA)
         ranges = []
         for part in spec[len("bytes="):].split(",") if spec else []:
-            a, b = re.fullmatch(r"\s*(\d*)-(\d*)\s*", part).groups()
+            a, b = part.strip().split("-")
             if a == "":
                 a, b = max(0, size - int(b)), size - 1
             else:
