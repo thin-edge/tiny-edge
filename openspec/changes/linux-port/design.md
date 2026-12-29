@@ -632,9 +632,10 @@ line, which only RAUC takes and every user of the device can read.
 - **A broken transfer is continued** with a range and `If-Range`, and only
   if the server confirms the position and the size. Otherwise the body ends
   short of its length, which every HTTP client reports.
-- **Not verified against Cumulocity**: that it serves any range of a
-  binary. The client's own download has only used `bytes=0-`. Without
-  ranges, Mender still works, and RAUC refuses to stream.
+- **Cumulocity serves any single range of a binary** (checked on a tenant:
+  the start, the middle, an open end, and the last bytes). It answers 422
+  to several ranges in one request; the proxy then asks for everything and
+  answers 200, as a server that ignores the header does.
 
 ### Firmware version
 

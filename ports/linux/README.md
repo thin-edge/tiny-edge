@@ -647,10 +647,10 @@ tmpfs (`/tmp`) when there is enough memory.
 With `proxy`, the agent serves the address while the install step runs, and
 fetches from Cumulocity what the installer asks for:
 
-- **Partial downloads.** `Range` (`0-99`, `100-`, `-100`, and several at
-  once), `If-Range`, `HEAD`, `ETag`, and `Last-Modified` work as far as
-  Cumulocity supports them for the image. The proxy passes them on and
-  stores nothing.
+- **Partial downloads.** `Range` (`0-99`, `100-`, `-100`), `If-Range`,
+  `HEAD`, `ETag`, and `Last-Modified` are passed on, and nothing is stored.
+  Cumulocity serves one range in a request; an installer that asks for
+  several at once gets the whole image, as HTTP allows.
 - **Broken connections.** A transfer that breaks between Cumulocity and the
   device is continued where it stopped, without the installer noticing.
   After 5 tries without progress, it ends, and the operation fails with the

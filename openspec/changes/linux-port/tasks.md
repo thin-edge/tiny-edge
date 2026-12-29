@@ -88,5 +88,5 @@ tasks of their own (3.12, 3.13). POSIX port changes are tasks of their own
 - [x] 6.3 `tests/test_fw_handler.c` (the core's flow with a real script), `tests/test_fw_examples.sh`, and `examples/firmware/handler/` for RAUC and an application directory
 - [x] 6.4 Handlers for Mender, OpenWrt, and an updater with an HTTP interface, beside RAUC's; all installed as `lib/tiny-edge/firmware-<installer>`, with the optional hooks `firmware-check` and `firmware-verify`; `tests/openwrt/run.sh` runs the OpenWrt one's `check` and a refused `install` with the real `sysupgrade`
 - [x] 6.5 `firmware.download = proxy`: the installer reads the image from a one-time loopback address, with ranges, conditional ranges, HEAD, and continuation of broken transfers; the core's `firmware_source` hook and `keep_alive`; `tests/test_fw_proxy.py` against a server that breaks, redirects, and refuses
-- [ ] 6.6 The proxy against a tenant: arbitrary ranges of a binary
+- [x] 6.6 Ranges of a binary on a tenant: any single one is served, several at once get a 422, for which the proxy falls back to the whole image
 - [ ] 6.7 A firmware update with a handler against a tenant, and with RAUC, Mender, and OpenWrt on a device

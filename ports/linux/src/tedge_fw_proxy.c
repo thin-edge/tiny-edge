@@ -621,6 +621,15 @@ static void relay(struct tedge_fw_proxy *p)
 			}
 			answer(p, "416 Range Not Satisfiable", extra, "");
 			return;
+		} else if (rc == 0 && status >= 400 && status < 500 &&
+			   strchr(t->range, ',') != NULL) {
+			/* Cumulocity takes one range (422 for more). Ignoring
+			 * the header is allowed: the installer gets a 200 with
+			 * everything. */
+			t->range[0] = '\0';
+			if_range[0] = '\0';
+			snprintf(range, sizeof(range), "bytes=0-");
+			continue;
 		}
 
 		if (rc == 0) {

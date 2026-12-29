@@ -100,6 +100,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ranges.append((a, b))
         if spec and not ranges:
             return self.simple(416, [("Content-Range", f"bytes */{size}")])
+        if len(ranges) > 1 and self.path == "/onerange":  # as Cumulocity
+            return self.simple(422)
         if len(ranges) > 1:
             body = b"".join(b"--X\r\nContent-Range: bytes %d-%d/%d\r\n\r\n%s\r\n"
                             % (a, b, size, DATA[a:b + 1]) for a, b in ranges)
@@ -301,6 +303,11 @@ def errors(server):
         r, body = p.get()
         check("404", (r.status, body), (502, b"the server answered 404"))
         check("why", p.stop(), "the server answered 404")
+    with Proxy(server, "/onerange") as p:
+        r, body = p.get({"Range": "bytes=0-1,8-9"})
+        check("two ranges where one is allowed: everything",
+              (r.status, body == DATA), (200, True))
+        check("no failure", p.stop(), "")
     with Proxy(server, "/noranges") as p:
         r, body = p.get({"Range": "bytes=5-6"})
         check("a server without ranges", (r.status, body == DATA), (200, True))
