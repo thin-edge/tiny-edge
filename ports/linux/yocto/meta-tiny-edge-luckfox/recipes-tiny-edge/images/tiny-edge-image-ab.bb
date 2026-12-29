@@ -13,6 +13,9 @@ IMAGE_INSTALL = "packagegroup-core-boot rauc tiny-edge tiny-edge-ab ${CORE_IMAGE
 # would confirm it at every boot.
 BAD_RECOMMENDATIONS += "rauc-mark-good"
 
+# The boot loader is not in the image, but the board needs both.
+do_build[depends] += "virtual/bootloader:do_deploy"
+
 tiny_edge_image_version() {
     echo "${TINY_EDGE_IMAGE_VERSION}" > ${IMAGE_ROOTFS}${sysconfdir}/tiny-edge/image-version
 }

@@ -96,8 +96,8 @@ Then erase the whole NAND, and write these files from
 
 | Offset | File |
 |---|---|
-| `0x0` | `idbloader` |
-| `0x20000` | `u-boot` |
+| `0x0` | `idbloader.img` |
+| `0x20000` | `u-boot.img` |
 | `0x120000` | `tiny-edge-image-ab-*.ubiab` |
 
 [luckfox-yocto](https://github.com/rzeldent/luckfox-yocto) has a script for
