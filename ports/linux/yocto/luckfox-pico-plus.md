@@ -288,7 +288,24 @@ tried again.
 - RAUC 1.15.2 with this layer's `system.conf` wrote the values that the boot
   script expects, and accepted a signed bundle.
 - The board's device tree compiled with the watchdog.
+- The complete image built on meta-tedge's runner.
+- `idbloader.img` and `u-boot.img` ran on an emulated Cortex-A7 (Unicorn, the
+  CPU part of QEMU) with models of the flash, the serial port, the BOOT button,
+  and the boot ROM. They started that image up to the kernel's entry point.
+  BOOT, and a missing U-Boot, led to Maskrom mode. So did the test in "Try the
+  loader first", with the vendor's files in the flash and without a write to it.
+- The image's root file system ran in QEMU with a generic Arm kernel on a
+  simulated NAND, in turn with the emulated U-Boot: an update with the signed
+  bundle, its confirmation, the return to the old slot after three starts
+  without one, and a power cut during an update. `/data` stayed.
+- Power cuts at 26 of the 121 flash operations that count a trial start, and at
+  39 of the 1513 of the first start, left a board that starts.
 
-Not tested: a complete build, and anything on a board, such as the kernel,
-the network, the watchdog, streaming within the board's memory, and a real
-update.
+The loader does not check U-Boot for damage. If writing `u-boot.img` was
+interrupted, the board can hang; hold BOOT while plugging it in, and write the
+file again.
+
+Not tested: anything on a board, such as the memory setup, clocks, the image's
+own kernel, the network, the watchdog, and streaming within the board's memory.
+The models follow U-Boot's drivers, so they do not show where those are wrong
+about the hardware.
