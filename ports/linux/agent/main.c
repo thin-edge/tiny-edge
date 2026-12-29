@@ -236,6 +236,12 @@ static int on_firmware_request(const char *name, const char *version,
 	return tedge_linux_fw_check(name, version, reason, len);
 }
 
+static int on_firmware_source(const char *url, void *user_data)
+{
+	(void)user_data;
+	return tedge_linux_fw_source(url);
+}
+
 static int on_firmware_reason(char *reason, size_t len, void *user_data)
 {
 	(void)user_data;
@@ -615,6 +621,7 @@ static void print_check(void)
 	printf("firmware.version = %s (Cumulocity's firmware version must "
 	       "match)\n", fw_version);
 	printf("firmware.handler = %s\n", shown(cfg.fw_handler));
+	printf("firmware.download = %s\n", cfg.fw_proxy ? "proxy" : "file");
 	printf("firmware.install_command = %s\n", shown(cfg.fw_install_command));
 	printf("firmware.commit_command = %s\n", shown(cfg.fw_commit_command));
 	printf("firmware.rollback_command = %s\n",
@@ -775,6 +782,7 @@ static int run_daemon(const char *config_path)
 		.firmware_confirm_check = on_firmware_confirm_check,
 		.firmware_request = on_firmware_request,
 		.firmware_reason = on_firmware_reason,
+		.firmware_source = on_firmware_source,
 #endif
 		.reset = on_reset,
 	};
@@ -821,6 +829,7 @@ static int run_daemon(const char *config_path)
 
 	fw.state_dir = cfg.state_dir;
 	fw.image_dir = cfg.fw_image_dir;
+	fw.proxy = cfg.fw_proxy;
 	fw.handler = cfg.fw_handler;
 	fw.verify_timeout_s = cfg.fw_verify_timeout;
 	fw.install_command = cfg.fw_install_command;

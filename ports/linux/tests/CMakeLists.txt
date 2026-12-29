@@ -24,6 +24,17 @@ tiny_edge_test(identity)
 if(TEDGE_FIRMWARE_UPDATE)
   tiny_edge_test(fw_e2e)
   tiny_edge_test(fw_handler)
+  # The download proxy, against a server in Python.
+  add_executable(tiny-edge-test-fw_proxy test_fw_proxy.c)
+  set_target_properties(tiny-edge-test-fw_proxy PROPERTIES C_STANDARD 11)
+  target_compile_options(tiny-edge-test-fw_proxy PRIVATE ${_warnings})
+  target_include_directories(tiny-edge-test-fw_proxy PRIVATE
+    $<TARGET_PROPERTY:tedge,INCLUDE_DIRECTORIES>)
+  target_link_libraries(tiny-edge-test-fw_proxy PRIVATE tiny-edge-agent)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME fw_proxy COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_fw_proxy.py
+    $<TARGET_FILE:tiny-edge-test-fw_proxy>)
 endif()
 # The supported operations follow the features: on and off.
 tiny_edge_test(features)

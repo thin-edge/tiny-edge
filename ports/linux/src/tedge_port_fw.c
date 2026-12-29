@@ -15,6 +15,8 @@
  *   fw_is_confirmed         false while the new image is on trial
  *   fw_confirm              the commit command, then the state deleted
  *
+ *   fw_source               with fw.proxy: the image is not written; the
+ *                           installer reads it from tedge_fw_proxy.c
  *   fw_check, fw_verify     the handler's check and verify steps, which the
  *                           application's hooks ask for
  *
@@ -30,7 +32,9 @@
 #include <tedge/port/log.h>
 #include <tedge/port/os.h>
 
+#include "tedge_fw_proxy.h"
 #include "tedge_fw_state.h"
+#include "tedge_internal.h"
 #include "tedge_posix_internal.h"
 
 #include <errno.h>
@@ -54,6 +58,8 @@ static char part_path[PATH_MAX];
 static struct fw_state state;
 #if TEDGE_FIRMWARE_UPDATE
 static int image_fd = -1;
+/* With fw.proxy, where the image is; empty: not known. */
+static char source_url[TEDGE_URL_MAX];
 #endif
 static bool configured;
 /* The state is written by the core's download thread (request_trial) and
@@ -642,6 +648,11 @@ int tedge_port_fw_begin(void)
 		return -ENOTSUP;
 	}
 	reason_clear(); /* the last update's */
+	if (fw.proxy) {
+		source_url[0] = '\0';
+		image_remove();
+		return 0;
+	}
 	ret = tedge_posix_mkdirs(image_dir, 0700);
 	if (ret != 0) {
 		TEDGE_LOG_ERR("firmware: cannot create %s (%d)", image_dir, ret);
@@ -666,6 +677,17 @@ int tedge_port_fw_begin(void)
 				      1024);
 	}
 	return 0;
+}
+
+int tedge_linux_fw_source(const char *url)
+{
+	if (!fw.proxy) {
+		return -ENOTSUP;
+	}
+	return (snprintf(source_url, sizeof(source_url), "%s", url) <
+		(int)sizeof(source_url))
+		       ? 0
+		       : -ENOSPC;
 }
 
 int tedge_port_fw_write(const void *data, size_t len)
@@ -707,6 +729,9 @@ int tedge_port_fw_finish(void)
 {
 	int ret = 0;
 
+	if (fw.proxy) {
+		return (source_url[0] != '\0') ? 0 : -EBADF;
+	}
 	if (image_fd < 0) {
 		return -EBADF;
 	}
@@ -724,6 +749,35 @@ int tedge_port_fw_finish(void)
 		image_remove();
 	}
 	return ret;
+}
+
+/* The install step, with the image's path or, with fw.proxy, its URL. */
+static int run_install(char *why, size_t why_len)
+{
+	struct tedge_fw_proxy *proxy;
+	char url[96], failed[96];
+	int rc;
+
+	if (!fw.proxy) {
+		return run_step("install", fw.install_command, image_path,
+				fw.install_timeout_s, fw.running_version,
+				new_version, why, why_len);
+	}
+	rc = tedge_fw_proxy_start(&proxy, source_url, tedge_c8y_jwt, url,
+				  sizeof(url));
+	if (rc != 0) {
+		snprintf(why, why_len, "cannot start the download proxy (%d)",
+			 rc);
+		return rc;
+	}
+	rc = run_step("install", fw.install_command, url, fw.install_timeout_s,
+		      fw.running_version, new_version, why, why_len);
+	tedge_fw_proxy_stop(proxy, failed, sizeof(failed));
+	if (rc != 0 && rc != -ETIMEDOUT && failed[0] != '\0') {
+		/* The cause, where the installer only saw a failed request. */
+		snprintf(why, why_len, "%s", failed);
+	}
+	return rc;
 }
 
 int tedge_port_fw_request_trial(void)
@@ -746,9 +800,7 @@ int tedge_port_fw_request_trial(void)
 		return ret;
 	}
 	TEDGE_LOG_INF("firmware: installing the image");
-	rc = run_step("install", fw.install_command, image_path,
-		      fw.install_timeout_s, fw.running_version, new_version,
-		      why, sizeof(why));
+	rc = run_install(why, sizeof(why));
 	if (rc != 0 && tedge_linux_stopping()) {
 		/* The agent is stopping and stopped the installer, which may
 		 * still have switched the bootloader. Nothing is cleared: the

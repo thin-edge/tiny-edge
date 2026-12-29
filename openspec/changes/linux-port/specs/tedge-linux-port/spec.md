@@ -342,6 +342,38 @@ retries SHALL stay with the agent.
   the new image runs `rollback` whatever trial boots are left, and the old
   image keeps running
 
+### Requirement: The installer can stream the image without the token
+
+With `firmware.download = proxy`, the agent SHALL NOT store the image, and
+SHALL give the install step an address on the loopback interface that is
+random, new for each update, and served only while the step runs. It SHALL
+answer GET and HEAD, pass `Range` and `If-Range` on to the server and the
+answer's `Content-Range`, `ETag`, and `Last-Modified` back, and add the
+tenant's token to requests to the tenant's hosts only.
+
+#### Scenario: A part of the image
+
+- **WHEN** the installer asks for `bytes=100-299`
+- **THEN** it gets a 206 with those 200 bytes and a `Content-Range` with the
+  image's size
+
+#### Scenario: The connection to the server breaks
+
+- **WHEN** the connection to the server breaks in the middle of a transfer
+- **THEN** the agent asks for the rest, if it is still the same image, and
+  the installer gets the whole body; after 5 tries without progress the
+  body ends short, and the operation fails with the cause
+
+#### Scenario: Another program finds the port
+
+- **WHEN** a request does not have the update's address
+- **THEN** the answer is 404, and nothing is sent to the server
+
+### Requirement: An OpenWrt update keeps the device's identity
+
+The `firmware-openwrt` handler SHALL refuse an update whose flash would
+remove the device's key and certificate.
+
 #### Scenario: OpenWrt would lose the device's identity
 
 - **WHEN** `firmware-openwrt` is the handler, and `sysupgrade` would not

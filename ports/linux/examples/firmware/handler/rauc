@@ -9,6 +9,10 @@
 #   restart.command = /sbin/reboot
 #   agent.state_dir = <a directory on the data partition>
 #
+# With firmware.download = proxy, RAUC streams the bundle into the slot and
+# the device needs no room for it. That takes a bundle in the verity or crypt
+# format, RAUC built with streaming, and a kernel with NBD.
+#
 # Turn off rauc-mark-good.service: the commit step decides.
 set -eu
 

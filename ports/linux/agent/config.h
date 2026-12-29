@@ -71,6 +71,7 @@ struct agent_config {
 	char *fw_reboot_command;
 	unsigned int fw_trial_boots; /* 0: the backend's default */
 	char *fw_image_dir;
+	bool fw_proxy; /* firmware.download = proxy */
 
 	char *shell_allow;
 	char *remote_access_allow; /* NULL: the build's policy */

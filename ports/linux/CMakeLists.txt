@@ -58,6 +58,7 @@ set(TEDGE_POSIX_EXTRA_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/src/tedge_linux_cmd.c
   ${CMAKE_CURRENT_LIST_DIR}/src/tedge_fw_state.c
   ${CMAKE_CURRENT_LIST_DIR}/src/tedge_port_fw.c
+  ${CMAKE_CURRENT_LIST_DIR}/src/tedge_fw_proxy.c
   CACHE STRING "The Linux port's library sources" FORCE)
 set(TEDGE_POSIX_EXTRA_INCLUDE_DIRS ${CMAKE_CURRENT_LIST_DIR}/include
   CACHE STRING "The Linux port's public headers" FORCE)

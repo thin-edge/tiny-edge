@@ -445,7 +445,8 @@ static int send_request(int conn, const struct tedge_http_request *req)
 			 req->body_len);
 		put(&o, length);
 	}
-	put(&o, "Connection: close\r\n\r\n");
+	put(&o, req->keep_alive ? "Connection: keep-alive\r\n\r\n"
+				: "Connection: close\r\n\r\n");
 	flush(&o);
 	if (o.rc != 0) {
 		return o.rc;

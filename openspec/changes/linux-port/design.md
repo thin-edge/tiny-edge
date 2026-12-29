@@ -601,9 +601,40 @@ turn off the deadline.
 - **The last line of output is the reason**, and only that: no control
   flow depends on what a tool prints.
 - **Unknown steps pass** (exit 0), so a later agent can add one.
-- **The agent downloads the image**, and the installer gets a file. The
-  image's address needs the device's token, which Mender's client and
-  `sysupgrade` cannot send, and which should not leave the agent.
+- **The agent downloads the image**, and the installer gets a file, unless
+  `firmware.download = proxy`. The image's address needs the device's
+  token, which Mender's client and `sysupgrade` cannot send, and which
+  should not leave the agent.
+
+### The download proxy
+
+With `firmware.download = proxy` the image is not stored: the install step
+gets `http://127.0.0.1:<port>/<128 random bits>/image`, served by
+`tedge_fw_proxy.c` while the step runs. One mechanism covers each installer
+that takes a URL. The alternatives were the image on the installer's
+standard input, which RAUC does not take, and the token on its command
+line, which only RAUC takes and every user of the device can read.
+
+- **The core only gains a hook**, `firmware_source`, with which the
+  application takes the image's address over and the download is skipped,
+  and `keep_alive` in its HTTP client. The proxy uses that client, and
+  sends the token by the same rule: to the tenant's hosts only.
+- **One thread, one request at a time.** Further connections wait in the
+  socket's queue. That bounds the memory to one TLS connection, the one the
+  agent's own download would need.
+- **The connection to the server stays open** between requests: RAUC reads
+  a bundle in many small ranges, and a TLS handshake for each would take
+  most of the time. A redirect's target is remembered for the same reason.
+- **`Range` is passed on as it is**, and the answer's `Content-Range`,
+  `ETag`, and `Last-Modified` passed back. A request without a range is
+  sent with `bytes=0-`, since that is how Cumulocity tells the size of a
+  chunked binary; the installer gets a plain 200 with a length.
+- **A broken transfer is continued** with a range and `If-Range`, and only
+  if the server confirms the position and the size. Otherwise the body ends
+  short of its length, which every HTTP client reports.
+- **Not verified against Cumulocity**: that it serves any range of a
+  binary. The client's own download has only used `bytes=0-`. Without
+  ranges, Mender still works, and RAUC refuses to stream.
 
 ### Firmware version
 
@@ -920,15 +951,6 @@ are fixed here, without any Linux code and without an interface change:
 
 Core changes, each its own change:
 
-- Installing without room for the whole image: the agent serves it on the
-  loopback interface, at an address that is random and valid for one
-  update, and passes requests on to Cumulocity with its token and their
-  `Range` header. It covers every installer that takes a URL (RAUC, which
-  reads ranges, Mender, and SWUpdate) with one mechanism, as thin-edge.io's
-  proxy does. To check first: that Cumulocity serves any range of a
-  binary, since the client only asks for `bytes=0-`. The smaller
-  alternative, the download on the handler's standard input, is enough for
-  Mender (`mender-update install -`) but not for RAUC.
 - Advertise `c8y_Firmware` only when an installer is configured. Today
   the core advertises a feature that is built in, so a device without a
   handler or `firmware.install_command` fails the operation before the

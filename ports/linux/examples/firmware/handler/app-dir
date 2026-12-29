@@ -15,7 +15,15 @@ check)
 		exit 1
 	fi
 	;;
-install) exec tiny-edge-ab install "$TINY_EDGE_IMAGE" ;;
+install)
+	case $TINY_EDGE_IMAGE in
+	http://*)
+		echo "tiny-edge-ab needs firmware.download = file" >&2
+		exit 1
+		;;
+	esac
+	exec tiny-edge-ab install "$TINY_EDGE_IMAGE"
+	;;
 verify)
 	if [ -x "$app/current/hooks/health" ]; then
 		exec "$app/current/hooks/health"

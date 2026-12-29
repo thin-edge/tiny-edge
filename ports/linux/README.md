@@ -206,12 +206,12 @@ Stripped static binaries, built with `build-static.sh` (zig 0.17.1, musl,
 
 | Target | Bytes |
 |---|---:|
-| `x86_64` | 739,440 |
-| `aarch64` | 737,528 |
-| `armv7` | 677,140 |
-| `armv6` | 674,176 |
-| `mipsel` | 969,432 |
-| `mips` | 967,416 |
+| `x86_64` | 748,112 |
+| `aarch64` | 745,872 |
+| `armv7` | 685,836 |
+| `armv6` | 682,792 |
+| `mipsel` | 980,168 |
+| `mips` | 978,200 |
 
 For comparison, on aarch64 the dynamic glibc build is about 660 KB with
 Debian 12's GCC and 724 KB with Ubuntu 24.04's (which turns on
@@ -363,6 +363,7 @@ last value. An unknown key is a warning. Flags win over the file.
 | `firmware.version` | `VERSION_ID` from `/etc/os-release` | |
 | `firmware.version_command` | (none) | Its first line of output is the version |
 | `firmware.handler` | (none) | One script for every step, instead of the three commands below. An absolute path, without arguments |
+| `firmware.download` | `file` | `proxy`: the installer reads the image from a local address, and it is never stored (see [Who downloads the image](#who-downloads-the-image)) |
 | `firmware.verify_timeout` | `120` | Seconds the handler's `verify` may keep failing, 1 to 600 |
 | `firmware.install_command` | (none: updates fail) | Installs the image, which is `$1` |
 | `firmware.install_timeout` | `1800` | Seconds, 10 to 86400 |
@@ -579,7 +580,7 @@ It finds in its environment:
 |---|---|---|
 | `TINY_EDGE_OLD_VERSION` | The version the update goes from | All |
 | `TINY_EDGE_NEW_VERSION` | The version the update goes to | All |
-| `TINY_EDGE_IMAGE` | The downloaded image's path | `install` |
+| `TINY_EDGE_IMAGE` | The downloaded image's path, or its address with `firmware.download = proxy` | `install` |
 | `TINY_EDGE_FIRMWARE_NAME` | The firmware's name in Cumulocity | `check`, `install` |
 | `TINY_EDGE_HANDLER_API` | `1`. It changes only when existing handlers have to | All |
 
@@ -619,21 +620,49 @@ editing, and the head of each one lists its settings.
   reach Cumulocity restarts every 15 minutes until it does.
 - **Mender.** Turn off its own service: tiny-edge starts the updates.
 - **HTTP.** Each step is a `POST` to `http://127.0.0.1:8088/firmware/<step>`,
-  and the body of `install` is the image. A 2xx answer passes, and the
+  and the body of `install` is the image (or, with
+  `firmware.download = proxy`, its address is in `X-Firmware-Url`). A 2xx answer passes, and the
   response's last line is the reason of a failure. It needs `curl`; the
   head of the script has the details.
 
 ### Who downloads the image
 
-The agent does, always, with its own token, and the installer gets a local
-file. The token is not given to the installer, which has no way to send it
-in most cases, and the image's address is not either: Cumulocity answers
-it only with a token.
+Cumulocity gives out an image only to a request with the device's token,
+which most installers cannot send, and which should not leave the agent.
+There are two ways, set with `firmware.download`:
 
-So the device needs room for one image in `firmware.image_dir`, beside the
-slot it is written to. On a device with little flash, point it at a tmpfs
-(`/tmp`) when there is enough memory. `sysupgrade` needs the file in `/tmp`
-in any case.
+| | `file` (default) | `proxy` |
+|---|---|---|
+| The installer gets | The path of the downloaded image | An address, `http://127.0.0.1:<port>/<random>/image` |
+| Room needed | One image, in `firmware.image_dir` | None |
+| The network must work | During the download | During the whole install |
+| RAUC | Yes | Yes: bundles in the `verity` or `crypt` format, and a kernel with NBD |
+| Mender | Yes | Yes |
+| SWUpdate | `swupdate -i "$1"` | `swupdate -d "-u $1"` |
+| `sysupgrade`, `tiny-edge-ab` | Yes | No: they need the whole file |
+
+With `file`, on a device with little flash, point `firmware.image_dir` at a
+tmpfs (`/tmp`) when there is enough memory.
+
+With `proxy`, the agent serves the address while the install step runs, and
+fetches from Cumulocity what the installer asks for:
+
+- **Partial downloads.** `Range` (`0-99`, `100-`, `-100`, and several at
+  once), `If-Range`, `HEAD`, `ETag`, and `Last-Modified` work as far as
+  Cumulocity supports them for the image. The proxy passes them on and
+  stores nothing.
+- **Broken connections.** A transfer that breaks between Cumulocity and the
+  device is continued where it stopped, without the installer noticing.
+  After 5 tries without progress, it ends, and the operation fails with the
+  cause.
+- **Several connections** are accepted and served one after the other, over
+  one connection to Cumulocity.
+- `firmware.install_timeout` (30 minutes) now covers the download too: raise
+  it on a slow link.
+- **Who can read it.** Only programs on the device, and only with the
+  address, which is new for each update. An installer usually has it on its
+  command line, where other users of the device can see it: they can then
+  read the image while the update runs, but never the token.
 
 ### RAUC
 
@@ -740,7 +769,8 @@ Each installer's full configuration is in
   it ran.
 - tiny-edge does not check the image's signature. The installer must: RAUC
   bundles and SWUpdate images are signed.
-- `firmware.image_dir` needs room for one image. A full disk fails the
+- `firmware.image_dir` needs room for one image, unless
+  `firmware.download = proxy`. A full disk fails the
   operation with a clear reason.
 - An install command or a handler with no way to reboot (no `restart.command`, no
   `firmware.reboot_command`) is a configuration error.

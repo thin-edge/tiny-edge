@@ -139,6 +139,18 @@ struct tedge_hooks {
 				void *user_data);
 
 	/**
+	 * The image of an update that was allowed is at @p url, which may need
+	 * the tenant's token. Return 0 when the application gets it by itself:
+	 * the client then skips the download, never calls
+	 * tedge_port_fw_write(), and goes on with tedge_port_fw_finish() and
+	 * tedge_port_fw_request_trial(). Return -ENOTSUP, or leave the hook
+	 * NULL, for the client to download it; anything else fails the
+	 * update. Runs on the download's thread. Requires
+	 * TEDGE_FIRMWARE_UPDATE.
+	 */
+	int (*firmware_source)(const char *url, void *user_data);
+
+	/**
 	 * A firmware update failed or was rolled back: write why, in a short
 	 * line, and return 0, or return a negative errno when nothing better
 	 * is known than the client's own text. It may run on the download's

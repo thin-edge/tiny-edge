@@ -11,6 +11,9 @@
 #   restart.command = /sbin/reboot
 #   agent.state_dir = <a directory on the data partition>
 #
+# With firmware.download = proxy, Mender streams the Artifact into the
+# partition and the device needs no room for it.
+#
 # Turn off Mender's own service (mender-updated, or mender-client before
 # version 4): tiny-edge starts the updates.
 set -eu

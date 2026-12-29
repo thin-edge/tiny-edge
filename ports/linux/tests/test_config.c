@@ -227,6 +227,9 @@ static void validate(void)
 	CHECK(parse("firmware.handler = /usr/lib/h\nrestart.command = reboot\n"
 		    "firmware.commit_command = x\n") == 0);
 	CHECK(config_validate(&cfg, err, sizeof(err)) == -1);
+	CHECK(parse("firmware.download = proxy\n") == 0 && cfg.fw_proxy);
+	CHECK(parse("firmware.download = file\n") == 0 && !cfg.fw_proxy);
+	CHECK(parse("firmware.download = stream\n") == -1);
 	CHECK(parse("firmware.verify_timeout = 0\n") == -1);
 	CHECK(parse("firmware.verify_timeout = 601\n") == -1);
 

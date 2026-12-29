@@ -316,6 +316,7 @@ static void download_thread(void *arg)
 	};
 	const struct tedge_hooks *hooks = tedge_hook_table();
 	int64_t t0 = tedge_port_uptime_ms();
+	bool sourced = false; /* the application gets the image */
 	int ret;
 
 	dl_req = req;
@@ -346,7 +347,14 @@ static void download_thread(void *arg)
 	}
 
 	ret = tedge_port_fw_begin();
-	if (ret == 0) {
+	if (ret == 0 && hooks != NULL && hooks->firmware_source != NULL) {
+		ret = hooks->firmware_source(job.url, hooks->user_data);
+		sourced = ret == 0;
+		if (ret == -ENOTSUP) {
+			ret = 0;
+		}
+	}
+	if (ret == 0 && !sourced) {
 		ret = tedge_download(&dl_req);
 	}
 	if (ret == 0) {
@@ -359,9 +367,12 @@ static void download_thread(void *arg)
 		return;
 	}
 
-	TEDGE_LOG_INF("firmware: %lld B written in %lld s", (long long)dl_req.written,
-		(long long)((tedge_port_uptime_ms() - t0) / 1000));
-	publish_progress("installing", 100, dl_req.written, NULL);
+	if (!sourced) {
+		TEDGE_LOG_INF("firmware: %lld B written in %lld s",
+			(long long)dl_req.written,
+			(long long)((tedge_port_uptime_ms() - t0) / 1000));
+	}
+	publish_progress("installing", sourced ? -1 : 100, dl_req.written, NULL);
 
 	/* From here the device is about to go dark for the swap. */
 	marker_save(job.name, job.version, dl_req.total ? dl_req.total

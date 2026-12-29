@@ -164,7 +164,9 @@ class Updater(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         code, text = answers.get(self.path, (404, ""))
         if self.path == "/fw/install":
-            good = (body == b"image" and
+            good = ((body == b"image" or not body and
+                     self.headers["X-Firmware-Url"] == "http://127.0.0.1:1/x")
+                    and
                     self.headers["X-Firmware-Old-Version"] == "1.0" and
                     self.headers["X-Firmware-New-Version"] == "1.1")
             code, text = (200, "installed") if good else (400, "bad request")
@@ -197,6 +199,11 @@ PY
 	refused "the updater answered 404" "$h" commit
 	printf other >"$work/image"
 	refused "bad request" "$h" install
+	TINY_EDGE_IMAGE=http://127.0.0.1:1/x
+	ok "$h" install
+	for v in openwrt:sysupgrade app-dir:tiny-edge-ab; do
+		refused "${v#*:} needs firmware.download = file" "$src/handler/${v%:*}" install
+	done
 	kill $updater
 	wait $updater 2>/dev/null
 	refused "no answer from the updater at $(sed 's/^url=//' "$work/http.conf")" "$h" verify

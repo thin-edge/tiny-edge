@@ -265,6 +265,14 @@ int config_set(struct agent_config *cfg, const char *key, const char *value,
 		}
 		return 0;
 	}
+	if (strcmp(key, "firmware.download") == 0) {
+		if (strcmp(value, "file") != 0 && strcmp(value, "proxy") != 0) {
+			return fail(err, errlen, "%s must be file or proxy",
+				    key);
+		}
+		cfg->fw_proxy = strcmp(value, "proxy") == 0;
+		return 0;
+	}
 	if (strcmp(key, "firmware.trial_boots") == 0) {
 		if (!parse_seconds(value, 1, 100, &cfg->fw_trial_boots)) {
 			return fail(err, errlen, "%s must be 1 to 100", key);

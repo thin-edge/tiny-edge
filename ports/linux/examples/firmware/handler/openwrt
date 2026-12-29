@@ -39,6 +39,13 @@ check)
 	hook check
 	;;
 install)
+	case $TINY_EDGE_IMAGE in
+	http://*)
+		# sysupgrade needs the whole file in any case.
+		echo "sysupgrade needs firmware.download = file" >&2
+		exit 1
+		;;
+	esac
 	# The device type and the checksums; its output says what is wrong.
 	sysupgrade -T "$TINY_EDGE_IMAGE"
 	mkdir -p "$(dirname "$staged")"

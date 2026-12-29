@@ -4,8 +4,9 @@
  * @file
  * @brief A small HTTP/1.1 client, over a connection from the port.
  *
- * One request per connection ("Connection: close"), which is all the
- * client needs: a download, an upload, an enrollment. The response is
+ * One request per connection ("Connection: close") unless the caller asks
+ * for more, which is all the client needs: a download, an upload, an
+ * enrollment. The response is
  * parsed as it arrives, so neither its headers nor its body have to fit in
  * memory: a header's value and the body are handed over in pieces.
  */
@@ -114,6 +115,10 @@ struct tedge_http_request {
 	 *  arrives, so a large download is not cut short while it is moving,
 	 *  and a server that stops sending still times out. */
 	bool timeout_is_idle;
+	/** Ask the server to keep the connection open. The caller judges by
+	 *  the response whether it did, and may then send another request on
+	 *  the same connection. */
+	bool keep_alive;
 };
 
 /**

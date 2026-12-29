@@ -117,6 +117,11 @@ struct tedge_linux_fw_config {
 	const char *state_dir;
 	/** Where the downloaded image is written. NULL: <state_dir>/firmware. */
 	const char *image_dir;
+	/** Do not store the image: the installer gets a URL instead of a path,
+	 *  and reads the image from it through a proxy in this program, which
+	 *  adds the tenant's token. Needs tedge_linux_fw_source() as the
+	 *  firmware_source hook, and an installer that takes a URL. */
+	bool proxy;
 	/** One program for every step, instead of the commands below: it is
 	 *  run with the step as $1 (check, install, verify, commit,
 	 *  rollback). An absolute path. NULL: the commands. */
@@ -186,6 +191,12 @@ int tedge_linux_fw_start(void);
  */
 int tedge_linux_fw_check(const char *name, const char *version, char *reason,
 			 size_t len);
+
+/**
+ * tedge_hooks::firmware_source: takes @p url over from the client when
+ * tedge_linux_fw_config::proxy is set. @return 0 then, else -ENOTSUP.
+ */
+int tedge_linux_fw_source(const char *url);
 
 /**
  * tedge_hooks::firmware_confirm_check: whether the new image is healthy, by

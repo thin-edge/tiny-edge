@@ -98,5 +98,8 @@ In every case:
 - `agent.state_dir` must be on storage that both slots see, such as a data
   partition.
 - The installer checks the image's signature: tiny-edge does not.
+- RAUC, Mender, and SWUpdate can stream the image instead of the device
+  storing it first: set `firmware.download = proxy` (for SWUpdate with
+  `firmware.install_command = swupdate -d "-u $1"`).
 - The firmware's name and version in Cumulocity must match what the device
   reports (`tiny-edge --check` prints both).
