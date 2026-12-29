@@ -142,10 +142,11 @@ You need, beside the three files above:
    ```
 
 5. Write the files, the first-stage loader last. Offsets are in sectors of 512
-   bytes. Stop if a command fails:
+   bytes; a UBI image also needs its size in sectors. Stop if a command fails:
 
    ```sh
-   sudo ./upgrade_tool wl 0x900 tiny-edge-image-ab-luckfox-pico-plus-ab.rootfs.ubiab
+   image=tiny-edge-image-ab-luckfox-pico-plus-ab.rootfs.ubiab
+   sudo ./upgrade_tool wl 0x900 $(($(wc -c <$image) / 512)) $image
    sudo ./upgrade_tool wl 0x100 u-boot.img
    sudo ./upgrade_tool wl 0x0 idbloader.img
    ```
