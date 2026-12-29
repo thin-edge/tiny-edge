@@ -298,6 +298,12 @@ tried again.
   simulated NAND, in turn with the emulated U-Boot: an update with the signed
   bundle, its confirmation, the return to the old slot after three starts
   without one, and a power cut during an update. `/data` stayed.
+- In the same setup, tiny-edge's RAUC handler streamed the bundle over HTTP
+  into the other slot, also when the server dropped a connection. RAUC used
+  about 5 MB of memory. The bundle came from a test server, not from
+  Cumulocity.
+- The image's own kernel has the drivers for the flash, UBI, streaming, verity
+  bundles, Ethernet, and the watchdog built in. It did not run.
 - Power cuts at 26 of the 121 flash operations that count a trial start, and at
   39 of the 1513 of the first start, left a board that starts.
 
