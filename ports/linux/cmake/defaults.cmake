@@ -21,5 +21,8 @@ set(TEDGE_HEAP_SIZE 65536 CACHE STRING "Bytes the client may allocate (its own h
 set(TEDGE_TELEMETRY_BUFFER_BYTES 16384 CACHE STRING
   "Bytes held for telemetry that cannot be sent yet")
 set(TEDGE_LOG_UPLOAD_MAX_BYTES 262144 CACHE STRING "Most bytes one request may send")
+# Several operators, or a web terminal beside an SSH client. A session costs
+# about 6 KB, and its TLS buffers only while it is open.
+set(TEDGE_REMOTE_ACCESS_MAX_SESSIONS 10 CACHE STRING "Maximum concurrent sessions")
 # The client's own log and up to seven from the configuration.
 set(TEDGE_LOG_TYPE_SLOTS 8 CACHE STRING "Log types the client can hold")

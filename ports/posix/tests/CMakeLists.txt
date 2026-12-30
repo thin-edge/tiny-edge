@@ -85,3 +85,16 @@ if(TEDGE_CONFIG_MGMT AND TEDGE_TRUSTED_ROOTS)
   target_link_libraries(tedge-config-test PRIVATE tedge::tedge)
   add_test(NAME config COMMAND tedge-config-test)
 endif()
+
+# Remote access: every session at once, typed into, over loopback TLS. The
+# bridge is compiled into the test (its connection to 443 is redirected).
+if(TEDGE_REMOTE_ACCESS)
+  add_executable(tedge-remote-access-test test_remote_access.c)
+  set_target_properties(tedge-remote-access-test PROPERTIES C_STANDARD 11)
+  target_compile_definitions(tedge-remote-access-test PRIVATE
+    _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE _DARWIN_C_SOURCE)
+  target_include_directories(tedge-remote-access-test PRIVATE
+    $<TARGET_PROPERTY:tedge,INCLUDE_DIRECTORIES>)
+  target_link_libraries(tedge-remote-access-test PRIVATE tedge::tedge)
+  add_test(NAME remote_access COMMAND tedge-remote-access-test)
+endif()

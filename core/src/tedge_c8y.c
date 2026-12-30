@@ -938,7 +938,12 @@ static int publish_twin_impl(const char *fragment, const char *json)
 	} else {
 		/* Core MQTT has no free-form topics: a direct inventory update,
 		 * as thin-edge.io's mapper does. */
+#if defined(TEDGE_REMOTE_ACCESS)
+		/* Room for every open session's target. */
+		char body[TEDGE_MAX(320, TEDGE_RA_TWIN_BYTES + 32)];
+#else
 		char body[320];
+#endif
 
 		snprintf(topic, sizeof(topic),
 			 "inventory/managedObjects/update/%s", device_id);
@@ -1237,7 +1242,7 @@ static int session_start(void)
 	publish_hardware(id);
 #if defined(TEDGE_REMOTE_ACCESS)
 	{
-		char ra[224];
+		char ra[TEDGE_RA_TWIN_BYTES];
 
 		/* State, not an event: a reboot must not leave a stale count. */
 		if (tedge_ra_twin(ra, sizeof(ra)) == 0) {
@@ -1479,7 +1484,7 @@ static int c8y_poll(int timeout_ms)
 			twin_due = tedge_port_uptime_ms() + 1000;
 		}
 		if (twin_due != 0 && tedge_port_uptime_ms() >= twin_due) {
-			char ra[224];
+			char ra[TEDGE_RA_TWIN_BYTES];
 
 			twin_due = 0;
 			if (tedge_ra_twin(ra, sizeof(ra)) == 0) {

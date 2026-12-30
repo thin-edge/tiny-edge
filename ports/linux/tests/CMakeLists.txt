@@ -44,6 +44,19 @@ target_compile_definitions(tiny-edge-test-features PRIVATE
   EXPECT_LOG_UPLOAD=$<BOOL:${TEDGE_LOG_UPLOAD}>
   EXPECT_REMOTE_ACCESS=$<BOOL:${TEDGE_REMOTE_ACCESS}>)
 
+# Remote access with as many sessions as this port allows: the POSIX port's
+# test, with the Linux defaults.
+if(TEDGE_REMOTE_ACCESS)
+  add_executable(tiny-edge-test-remote_access
+    ${TEDGE_ROOT}/ports/posix/tests/test_remote_access.c)
+  set_target_properties(tiny-edge-test-remote_access PROPERTIES C_STANDARD 11)
+  target_compile_options(tiny-edge-test-remote_access PRIVATE ${_warnings})
+  target_include_directories(tiny-edge-test-remote_access PRIVATE
+    $<TARGET_PROPERTY:tedge,INCLUDE_DIRECTORIES>)
+  target_link_libraries(tiny-edge-test-remote_access PRIVATE tiny-edge-agent)
+  add_test(NAME remote_access COMMAND tiny-edge-test-remote_access)
+endif()
+
 add_test(NAME smoke COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_smoke.sh
   $<TARGET_FILE:tiny-edge>)
 # The example A/B installer (examples/firmware/ab-dir).

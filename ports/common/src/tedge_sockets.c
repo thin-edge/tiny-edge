@@ -42,9 +42,14 @@
 
 TEDGE_LOG_DECLARE();
 
-/* More than the client holds at once: MQTT, a download or an upload,
- * enrollment, and the remote-access sessions with their targets. */
-#define MAX_CONNS 16
+/* More than the client holds at once: MQTT, a download or an upload, and
+ * enrollment, plus two for each remote-access session (the cloud's side and
+ * the target's). */
+#if defined(TEDGE_REMOTE_ACCESS)
+#define MAX_CONNS (14 + 2 * TEDGE_REMOTE_ACCESS_MAX_SESSIONS)
+#else
+#define MAX_CONNS 14
+#endif
 /* How long a send may wait for room in the socket before the connection is
  * given up as dead. */
 #define SEND_TIMEOUT_MS 30000

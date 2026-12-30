@@ -608,6 +608,11 @@ int tedge_ra_target_str(char *buf, size_t len, const char *host,
 int tedge_ra_request(const char *line, char *reason, size_t rlen);
 /** Next result from a bridge thread; 0 when @p ev was filled. */
 int tedge_ra_poll_event(struct tedge_ra_event *ev);
+/* The longest tedge_RemoteAccess twin value: the counts and the policy,
+ * and an entry for each open session with a 63-character host. */
+#if defined(TEDGE_REMOTE_ACCESS)
+#define TEDGE_RA_TWIN_BYTES (108 + 116 * TEDGE_REMOTE_ACCESS_MAX_SESSIONS)
+#endif
 /** The tedge_RemoteAccess twin value as JSON. */
 int tedge_ra_twin(char *buf, size_t len);
 
