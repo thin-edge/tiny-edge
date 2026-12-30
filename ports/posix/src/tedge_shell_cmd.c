@@ -9,6 +9,11 @@
  * core/src/tedge_shell_allow_list.c, which refuses everything until the
  * integrator lists commands in TEDGE_SHELL_COMMAND_ALLOW_LIST, and which
  * refuses anything that could chain a second command.
+ *
+ * The application can give the allow-list at run time
+ * (tedge_posix_config::shell_allow_list) and run the command itself
+ * (tedge_posix_config::run_command), with a timeout that stops it, which
+ * popen() cannot.
  */
 
 #include <tedge/port/config.h>
@@ -16,6 +21,7 @@
 #include <tedge/port/os.h>
 
 #include "tedge_internal.h"
+#include "tedge_posix_internal.h"
 
 /* Builds that take every source (NuttX's Make build) compile it empty. */
 #if defined(TEDGE_SHELL_COMMAND)
@@ -51,6 +57,25 @@ static void run_thread(void *arg)
 
 	(void)arg;
 	memset(ev, 0, sizeof(*ev));
+	if (tedge_posix_config()->run_command != NULL) {
+		ev->rc = tedge_posix_config()->run_command(
+			job.cmd, ev->output, sizeof(ev->output),
+			TEDGE_SHELL_COMMAND_TIMEOUT_S);
+		if (ev->rc == -ETIMEDOUT) {
+			snprintf(ev->output, sizeof(ev->output),
+				 "the command did not finish within %d s and "
+				 "was stopped",
+				 TEDGE_SHELL_COMMAND_TIMEOUT_S);
+			goto done;
+		}
+		if (ev->rc < 0) {
+			snprintf(ev->output, sizeof(ev->output),
+				 "the command could not start (%d)", ev->rc);
+			goto done;
+		}
+		(void)tedge_shell_clean_output(ev->output);
+		goto result;
+	}
 	/* Standard error is not part of the result: "2>&1" would be a second
 	 * redirection the allow-list refuses, so the port does not add it. */
 	out = popen(job.cmd, "r");
@@ -89,6 +114,7 @@ static void run_thread(void *arg)
 	} else {
 		ev->rc = -EINTR;
 	}
+result:
 	if (ev->rc == 127) {
 		snprintf(ev->output, sizeof(ev->output),
 			 "the command is allowed but not found on this device");
@@ -115,10 +141,24 @@ done:
 	job.running = false;
 }
 
+/* The allow-list: the application's, given at run time, or the build's. */
+static const char *allow_list(void)
+{
+	const char *list = tedge_posix_config()->shell_allow_list;
+
+	return (list != NULL) ? list : TEDGE_SHELL_COMMAND_ALLOW_LIST;
+}
+
+static bool list_empty(const char *list)
+{
+	return strspn(list, " \t,") == strlen(list);
+}
+
 int tedge_shell_request(const char *line, char *reason, size_t rlen)
 {
 	char cmd[160];
 	const char *why = "";
+	const char *list = allow_list();
 
 	/* 511,<device>,<command> */
 	if (tedge_sr_field(line, 2, cmd, sizeof(cmd)) <= 0) {
@@ -134,13 +174,26 @@ int tedge_shell_request(const char *line, char *reason, size_t rlen)
 		struct tedge_shell_event *ev = &result;
 
 		memset(ev, 0, sizeof(*ev));
-		(void)tedge_shell_help_text(TEDGE_SHELL_COMMAND_ALLOW_LIST,
-					    ev->output, sizeof(ev->output));
+		if (tedge_posix_config()->shell_allow_list != NULL &&
+		    list_empty(list)) {
+			/* The core's text names the build option, which is
+			 * not where this list comes from. */
+			snprintf(ev->output, sizeof(ev->output),
+				 "This device runs no commands: its allow-list "
+				 "is empty.");
+		} else {
+			(void)tedge_shell_help_text(list, ev->output,
+						    sizeof(ev->output));
+		}
 		(void)tedge_port_msgq_put(&cmd_events, ev);
 		return 0;
 	}
-	if (!tedge_shell_command_allowed(TEDGE_SHELL_COMMAND_ALLOW_LIST, cmd,
-					 &why)) {
+	if (!tedge_shell_command_allowed(list, cmd, &why)) {
+		if (tedge_posix_config()->shell_allow_list != NULL &&
+		    list_empty(list) && strpbrk(cmd, ";|&`$><\n\r") == NULL) {
+			why = "this device runs no commands: its allow-list "
+			      "is empty";
+		}
 		/* The command itself is not logged at INF: a refused command
 		 * is someone else's text, and it lands in the cloud anyway. */
 		TEDGE_LOG_WRN("shell: refused a command: %s", why);
@@ -174,8 +227,10 @@ int tedge_shell_poll_event(struct tedge_shell_event *ev)
 	}
 	/* popen() gives no process to stop, so a timeout reports the operation
 	 * as failed and leaves the command to finish. The next command is
-	 * refused until it does. */
-	if (job.running && !job.reported &&
+	 * refused until it does. An application's runner stops the command
+	 * itself, and its result comes as an event. */
+	if (tedge_posix_config()->run_command == NULL && job.running &&
+	    !job.reported &&
 	    tedge_port_uptime_ms() - job.started >
 		    TEDGE_SHELL_COMMAND_TIMEOUT_S * 1000LL) {
 		job.reported = true;

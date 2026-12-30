@@ -58,6 +58,22 @@ if(TEDGE_SHELL_COMMAND)
   target_sources(tedge PRIVATE src/tedge_shell_cmd.c)
 endif()
 
+# A port that builds on this one (the Linux port) can compile sources of its
+# own into the library, such as a backend for <tedge/port/firmware.h>
+# (TEDGE_POSIX_FIRMWARE_BACKEND), with their public headers. They see the
+# port's internal header, as the port's own sources do. Empty by default.
+set(TEDGE_POSIX_EXTRA_SOURCES "" CACHE STRING
+  "Sources compiled into the tedge library by a port that builds on POSIX")
+set(TEDGE_POSIX_EXTRA_INCLUDE_DIRS "" CACHE STRING
+  "Public include directories for TEDGE_POSIX_EXTRA_SOURCES")
+if(TEDGE_POSIX_EXTRA_SOURCES)
+  target_sources(tedge PRIVATE ${TEDGE_POSIX_EXTRA_SOURCES})
+  target_include_directories(tedge PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
+endif()
+if(TEDGE_POSIX_EXTRA_INCLUDE_DIRS)
+  target_include_directories(tedge PUBLIC ${TEDGE_POSIX_EXTRA_INCLUDE_DIRS})
+endif()
+
 set_target_properties(tedge PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON
   C_EXTENSIONS OFF)
 target_compile_definitions(tedge PRIVATE

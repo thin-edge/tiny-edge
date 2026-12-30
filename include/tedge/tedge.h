@@ -119,11 +119,45 @@ struct tedge_hooks {
 
 	/**
 	 * The new firmware image is running and connected. Return 0 if the
-	 * application is healthy, so the image can be confirmed. Any other
-	 * value leaves it unconfirmed, and MCUboot reverts it on the next reset.
+	 * application is healthy, so the image can be confirmed. Return
+	 * -EAGAIN while it does not know yet: the client asks again about once
+	 * a second, until TEDGE_FIRMWARE_CONFIRM_TIMEOUT_S. Any other value
+	 * leaves it unconfirmed, and MCUboot reverts it on the next reset.
 	 * Requires TEDGE_FIRMWARE_UPDATE.
 	 */
 	int (*firmware_confirm_check)(void *user_data);
+
+	/**
+	 * The cloud asked for a firmware update. Return 0 to allow it, or a
+	 * negative errno and write a reason, which the operation fails with,
+	 * before anything is downloaded. Unlike the other hooks it runs on the
+	 * download's thread, so it may take its time. Requires
+	 * TEDGE_FIRMWARE_UPDATE.
+	 */
+	int (*firmware_request)(const char *name, const char *version,
+				char *reason, size_t reason_len,
+				void *user_data);
+
+	/**
+	 * The image of an update that was allowed is at @p url, which may need
+	 * the tenant's token. Return 0 when the application gets it by itself:
+	 * the client then skips the download, never calls
+	 * tedge_port_fw_write(), and goes on with tedge_port_fw_finish() and
+	 * tedge_port_fw_request_trial(). Return -ENOTSUP, or leave the hook
+	 * NULL, for the client to download it; anything else fails the
+	 * update. Runs on the download's thread. Requires
+	 * TEDGE_FIRMWARE_UPDATE.
+	 */
+	int (*firmware_source)(const char *url, void *user_data);
+
+	/**
+	 * A firmware update failed or was rolled back: write why, in a short
+	 * line, and return 0, or return a negative errno when nothing better
+	 * is known than the client's own text. It may run on the download's
+	 * thread. Requires TEDGE_FIRMWARE_UPDATE.
+	 */
+	int (*firmware_reason)(char *reason, size_t reason_len,
+			       void *user_data);
 
 	/**
 	 * Narrows the Kconfig remote-access target policy. Return true to

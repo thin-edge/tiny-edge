@@ -1,0 +1,61 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# A tiny-edge firmware handler for an updater of your own with an HTTP
+# interface on the device. Needs curl. Each step is one request:
+#
+#   POST <url>/check | /install | /verify | /commit | /rollback
+#
+# with the headers X-Firmware-Old-Version and X-Firmware-New-Version. The
+# body of install is the image; with firmware.download = proxy it is empty,
+# and the header X-Firmware-Url says where the updater can read the image,
+# in ranges if it likes, until it answers. The updater answers when the step is done:
+# 2xx passes it; anything else fails it, and the last line of the response
+# is the reason in Cumulocity. A 404 or 501 for check, verify, or a step of
+# a later version passes: the updater does not have it.
+#
+#   firmware.handler = /usr/lib/tiny-edge/firmware-http
+#   firmware.reboot_command = none      (or how to boot the new image)
+#   firmware.version_command = <prints the version that runs>
+#
+# /etc/tiny-edge/firmware-http.conf, a shell file, can set:
+#
+#   url=http://127.0.0.1:8088/firmware
+#   socket=/run/my-updater.sock         (a Unix socket instead of TCP)
+set -eu
+
+url=http://127.0.0.1:8088/firmware
+socket=
+conf=${TINY_EDGE_HTTP_CONF:-/etc/tiny-edge/firmware-http.conf}
+# shellcheck source=/dev/null
+if [ -r "$conf" ]; then . "$conf"; fi
+
+step=$1
+answer=$(mktemp)
+trap 'rm -f "$answer"' EXIT
+
+case $step:${TINY_EDGE_IMAGE:-} in
+install:http://*) set -- -d '' -H "X-Firmware-Url: $TINY_EDGE_IMAGE" ;;
+# -T streams the file; --data-binary would read it into memory.
+install:*) set -- -X POST -T "$TINY_EDGE_IMAGE" -H 'Expect:' -H 'Content-Type: application/octet-stream' ;;
+*) set -- -d '' ;;
+esac
+if [ -n "$socket" ]; then set -- "$@" --unix-socket "$socket"; fi
+
+if ! code=$(curl -sS --noproxy '*' -o "$answer" -w '%{http_code}' "$@" \
+	-H "X-Firmware-Old-Version: ${TINY_EDGE_OLD_VERSION:-}" \
+	-H "X-Firmware-New-Version: ${TINY_EDGE_NEW_VERSION:-}" \
+	"$url/$step"); then
+	echo "no answer from the updater at $url" >&2
+	exit 1
+fi
+cat "$answer"
+echo
+case $step:$code in
+*:2??) exit 0 ;;
+install:* | commit:* | rollback:*) ;;
+*:404 | *:501) exit 0 ;;
+esac
+# The response is the reason, when there is one.
+if ! grep -q '[^[:space:]]' "$answer"; then echo "the updater answered $code"; fi
+exit 1

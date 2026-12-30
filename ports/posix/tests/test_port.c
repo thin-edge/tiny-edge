@@ -286,6 +286,37 @@ static void test_join_never_started(void)
 	CHECK(ms < 100);
 }
 
+/* Log lines through log_line, without the prefix or newline, and the level
+ * set at configure time. */
+static int lines;
+static int last_level;
+static char last_line[128];
+
+static void capture(int level, const char *message)
+{
+	lines++;
+	last_level = level;
+	snprintf(last_line, sizeof(last_line), "%s", message);
+}
+
+static void test_log_line(const char *dir)
+{
+	struct tedge_posix_config cfg = { .state_dir = dir,
+					  .log_line = capture,
+					  .log_level = 2 };
+
+	CHECK(tedge_posix_configure(&cfg) == 0);
+	tedge_posix_log(2, "a warning %d", 7);
+	CHECK(lines == 1 && last_level == 2);
+	CHECK(strstr(last_line, "a warning 7") != NULL);
+	CHECK(strchr(last_line, '\n') == NULL);
+	CHECK(strncmp(last_line, "20", 2) != 0); /* no time stamp */
+	tedge_posix_log(3, "dropped: above the level");
+	CHECK(lines == 1);
+	tedge_posix_log(9, "dropped: not a level");
+	CHECK(lines == 1);
+}
+
 int main(int argc, char **argv)
 {
 	char dir[] = "/tmp/tedge-port-test-XXXXXX";
@@ -309,6 +340,7 @@ int main(int argc, char **argv)
 	test_atomics_and_heap();
 	test_kv();
 	test_net();
+	test_log_line(dir);
 
 	{
 		char rm[64];

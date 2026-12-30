@@ -8,12 +8,15 @@
 
 #include <tedge/port/config.h>
 #include <tedge/port/os.h>
+#include <tedge/posix.h>
 
 #include "tedge_internal.h"
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int failures;
 
@@ -38,6 +41,65 @@ static int wait_event(void)
 		tedge_port_sleep_ms(10);
 	}
 	return -ETIMEDOUT;
+}
+
+/* A runner of the application's own, as the Linux agent has. */
+static char last_command[64];
+
+static int runner(const char *command, char *output, size_t len,
+		  unsigned int timeout_s)
+{
+	(void)timeout_s;
+	snprintf(last_command, sizeof(last_command), "%s", command);
+	if (strcmp(command, "slow") == 0) {
+		return -ETIMEDOUT;
+	}
+	snprintf(output, len, "ran %s", command);
+	return 0;
+}
+
+/* The allow-list given at run time replaces the build's, and an empty one
+ * refuses everything. */
+static void runtime_list(void)
+{
+	char dir[] = "/tmp/tedge-shell-test-XXXXXX";
+	char reason[128] = "";
+	struct tedge_posix_config cfg = { 0 };
+
+	if (mkdtemp(dir) == NULL) {
+		failures++;
+		return;
+	}
+	cfg.state_dir = dir;
+	cfg.shell_allow_list = "uptime, slow";
+	cfg.run_command = runner;
+	CHECK(tedge_posix_configure(&cfg) == 0);
+
+	CHECK(tedge_shell_request("511,dev,uptime", reason, sizeof(reason)) ==
+	      0);
+	CHECK(wait_event() == 0);
+	CHECK(ev.rc == 0 && strcmp(last_command, "uptime") == 0);
+	CHECK(strstr(ev.output, "ran uptime") != NULL);
+	/* On the build's list, not on this one. */
+	CHECK(tedge_shell_request("511,dev,echo hi", reason, sizeof(reason)) ==
+	      -EACCES);
+	CHECK(tedge_shell_request("511,dev,slow", reason, sizeof(reason)) == 0);
+	CHECK(wait_event() == 0);
+	CHECK(ev.rc != 0 && strstr(ev.output, "did not finish") != NULL);
+
+	cfg.shell_allow_list = "";
+	CHECK(tedge_posix_configure(&cfg) == 0);
+	CHECK(tedge_shell_request("511,dev,uptime", reason, sizeof(reason)) ==
+	      -EACCES);
+	CHECK(strstr(reason, "empty") != NULL);
+	CHECK(strstr(reason, "TEDGE_SHELL") == NULL);
+
+	{
+		char rm[64];
+
+		snprintf(rm, sizeof(rm), "rm -rf %s", dir);
+		(void)!system(rm);
+	}
 }
 
 int main(void)
@@ -76,6 +138,8 @@ int main(void)
 	CHECK(tedge_shell_request("511,dev,help", reason, sizeof(reason)) == 0);
 	CHECK(wait_event() == 0);
 	CHECK(ev.rc == 0);
+
+	runtime_list();
 
 	if (failures == 0) {
 		printf("shell: all checks passed\n");

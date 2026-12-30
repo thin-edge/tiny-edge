@@ -13,6 +13,7 @@
 #include "tedge_posix_internal.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <sys/random.h>
 #include <unistd.h> /* getentropy() on glibc */
@@ -58,6 +59,34 @@ int tedge_common_key_store(const char *pem, size_t len)
 	return (ret == 0) ? tedge_posix_write_file(path, pem, len, 0600) : ret;
 }
 
+/* /dev/urandom, for kernels without the getrandom() system call that
+ * getentropy() uses (Linux before 3.17, which some vendor kernels still
+ * are). */
+static int urandom(uint8_t *p, size_t len)
+{
+	int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+	int ret = 0;
+
+	if (fd < 0) {
+		return -errno;
+	}
+	while (len > 0) {
+		ssize_t n = read(fd, p, len);
+
+		if (n < 0 && errno == EINTR) {
+			continue;
+		}
+		if (n <= 0) {
+			ret = (n < 0) ? -errno : -EIO;
+			break;
+		}
+		p += n;
+		len -= (size_t)n;
+	}
+	(void)close(fd);
+	return ret;
+}
+
 int tedge_port_random(void *buf, size_t len)
 {
 	uint8_t *p = buf;
@@ -67,7 +96,7 @@ int tedge_port_random(void *buf, size_t len)
 		size_t n = (len > 256) ? 256 : len;
 
 		if (getentropy(p, n) != 0) {
-			return -errno;
+			return (errno == ENOSYS) ? urandom(p, len) : -errno;
 		}
 		p += n;
 		len -= n;

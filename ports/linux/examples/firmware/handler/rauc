@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# A tiny-edge firmware handler for RAUC. Needs no editing: your own checks
+# go into the optional hooks firmware-check and firmware-verify.
+#
+#   firmware.handler = /usr/lib/tiny-edge/firmware-rauc
+#   firmware.version_command = . /etc/os-release && echo "$VERSION_ID"
+#   restart.command = /sbin/reboot
+#   agent.state_dir = <a directory on the data partition>
+#
+# With firmware.download = proxy, RAUC streams the bundle into the slot and
+# the device needs no room for it. That takes a bundle in the verity or crypt
+# format, RAUC built with streaming, and a kernel with NBD.
+#
+# Turn off rauc-mark-good.service: the commit step decides. The bootloader must
+# then count only unconfirmed boots: see RAUC in ports/linux/README.md.
+set -eu
+
+# A program of yours, when there is one: its last line is the reason.
+hook() {
+	h=${TINY_EDGE_HOOKS:-/etc/tiny-edge/hooks}/firmware-$1
+	if [ -x "$h" ]; then "$h" "$1"; fi
+}
+
+case $1 in
+check) hook check ;;
+# RAUC checks the bundle's signature and picks the slot.
+install) rauc install "$TINY_EDGE_IMAGE" ;;
+verify) hook verify ;;
+commit) rauc status mark-good ;;
+# The agent reboots afterwards, and the bootloader takes the other slot.
+rollback) rauc status mark-bad ;;
+esac

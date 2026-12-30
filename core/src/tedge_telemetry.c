@@ -30,12 +30,15 @@
 
 TEDGE_LOG_DECLARE();
 
-/* One message in the buffer: a header, then the topic suffix and payload. */
-struct queued {
-	uint16_t len;   /* of this record, including the header */
-	uint8_t kind;   /* enum tedge_msg_kind */
-	char text[];    /* "<type>\0<payload>\0" */
-};
+/* One message in the buffer, packed back to back with no padding:
+ *
+ *   len   2 bytes, of this record including the header (memcpy'd: a record
+ *         can start at any byte, and an unaligned uint16_t access traps on
+ *         strict-alignment CPUs such as MIPS and Cortex-M0)
+ *   kind  1 byte, enum tedge_msg_kind
+ *   text  "<type>\0<payload>\0"
+ */
+#define REC_HEADER 3
 
 #define RING_BYTES TEDGE_TELEMETRY_BUFFER_BYTES
 
@@ -48,20 +51,34 @@ TEDGE_PORT_MUTEX_DEFINE(ring_lock);
 /* The buffer                                                                */
 /* ------------------------------------------------------------------------ */
 
-static struct queued *first(void)
+static size_t rec_len(size_t off)
 {
-	return (ring_used > 0) ? (struct queued *)ring : NULL;
+	uint16_t len;
+
+	memcpy(&len, ring + off, sizeof(len));
+	return len;
+}
+
+static enum tedge_msg_kind rec_kind(size_t off)
+{
+	return (enum tedge_msg_kind)ring[off + 2];
+}
+
+static const char *rec_text(size_t off)
+{
+	return (const char *)ring + off + REC_HEADER;
 }
 
 static void pop_first(void)
 {
-	struct queued *q = first();
+	size_t len;
 
-	if (q == NULL) {
+	if (ring_used == 0) {
 		return;
 	}
-	ring_used -= q->len;
-	memmove(ring, ring + q->len, ring_used);
+	len = rec_len(0);
+	ring_used -= len;
+	memmove(ring, ring + len, ring_used);
 }
 
 /* Drop the oldest measurement to make room; returns false when there is
@@ -71,18 +88,16 @@ static bool drop_oldest_measurement(void)
 	size_t off = 0;
 
 	while (off < ring_used) {
-		struct queued *q = (struct queued *)(ring + off);
+		size_t len = rec_len(off);
 
-		if (q->kind == TEDGE_MSG_MEASUREMENT) {
-			size_t len = q->len;
-
+		if (rec_kind(off) == TEDGE_MSG_MEASUREMENT) {
 			memmove(ring + off, ring + off + len,
 				ring_used - off - len);
 			ring_used -= len;
 			dropped++;
 			return true;
 		}
-		off += q->len;
+		off += len;
 	}
 	return false;
 }
@@ -99,7 +114,7 @@ static int enqueue(enum tedge_msg_kind kind, const char *type,
 {
 	size_t tlen = strlen(type) + 1;
 	size_t plen = strlen(payload) + 1;
-	size_t need = sizeof(struct queued) + tlen + plen;
+	size_t need = REC_HEADER + tlen + plen;
 	int rc = 0;
 
 	if (tlen > TYPE_MAX) {
@@ -118,12 +133,13 @@ static int enqueue(enum tedge_msg_kind kind, const char *type,
 		}
 	}
 	{
-		struct queued *q = (struct queued *)(ring + ring_used);
+		uint16_t len = (uint16_t)need;
+		uint8_t *rec = ring + ring_used;
 
-		q->len = (uint16_t)need;
-		q->kind = (uint8_t)kind;
-		memcpy(q->text, type, tlen);
-		memcpy(q->text + tlen, payload, plen);
+		memcpy(rec, &len, sizeof(len));
+		rec[2] = (uint8_t)kind;
+		memcpy(rec + REC_HEADER, type, tlen);
+		memcpy(rec + REC_HEADER + tlen, payload, plen);
 		ring_used += need;
 	}
 out:
@@ -146,19 +162,19 @@ void tedge_telemetry_flush(void)
 		char payload[PAYLOAD_MAX];
 		size_t tlen;
 		enum tedge_msg_kind kind;
-		struct queued *q;
+		const char *text;
 
 		tedge_port_mutex_lock(&ring_lock);
-		q = first();
-		if (q == NULL) {
+		if (ring_used == 0) {
 			tedge_port_mutex_unlock(&ring_lock);
 			return;
 		}
-		kind = (enum tedge_msg_kind)q->kind;
+		kind = rec_kind(0);
+		text = rec_text(0);
 		/* enqueue() checked both lengths, so neither copy cuts. */
-		tlen = strlen(q->text) + 1;
-		memcpy(type, q->text, tlen);
-		memcpy(payload, q->text + tlen, strlen(q->text + tlen) + 1);
+		tlen = strlen(text) + 1;
+		memcpy(type, text, tlen);
+		memcpy(payload, text + tlen, strlen(text + tlen) + 1);
 		tedge_port_mutex_unlock(&ring_lock);
 
 		if (tedge_c8y_publish_telemetry(kind, type, payload) != 0) {

@@ -1,0 +1,68 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# A tiny-edge firmware handler for OpenWrt's sysupgrade.
+#
+#   firmware.handler = /usr/lib/tiny-edge/firmware-openwrt
+#   firmware.reboot_command = /usr/lib/tiny-edge/firmware-openwrt reboot
+#   firmware.image_dir = /tmp/tiny-edge
+#   firmware.version_command = . /etc/os-release && echo "$VERSION_ID"
+#   restart.command = /sbin/reboot
+#   agent.state_dir = /etc/tiny-edge/state
+#
+# and the line /etc/tiny-edge/ in /etc/sysupgrade.conf, so the device keeps
+# its identity and the state of the update. The new image must contain
+# tiny-edge, its init script, and this handler.
+#
+# sysupgrade writes over the running system, so there is no image to go back
+# to: the install step only checks the image, and the flash happens in place
+# of the reboot. An image that does not start needs OpenWrt's failsafe mode.
+set -eu
+
+staged=${TINY_EDGE_STAGED:-/tmp/tiny-edge/sysupgrade.bin}
+keep=${TINY_EDGE_KEEP:-/etc/tiny-edge}
+
+hook() {
+	h=${TINY_EDGE_HOOKS:-/etc/tiny-edge/hooks}/firmware-$1
+	if [ -x "$h" ]; then "$h" "$1"; fi
+}
+
+case $1 in
+check)
+	rm -f "$staged" # of an update that was given up
+	# Without its key and certificate, the device would have to be
+	# registered again.
+	if ! sysupgrade -l | grep "^$keep/" >/dev/null; then
+		echo "sysupgrade would not keep $keep: add it to /etc/sysupgrade.conf" >&2
+		exit 1
+	fi
+	hook check
+	;;
+install)
+	case $TINY_EDGE_IMAGE in
+	http://*)
+		# sysupgrade needs the whole file in any case.
+		echo "sysupgrade needs firmware.download = file" >&2
+		exit 1
+		;;
+	esac
+	# The device type and the checksums; its output says what is wrong.
+	sysupgrade -T "$TINY_EDGE_IMAGE"
+	mkdir -p "$(dirname "$staged")"
+	mv "$TINY_EDGE_IMAGE" "$staged"
+	;;
+verify)
+	# A failure would only restart the device again and again, with no
+	# image to go back to: say so in the log, and keep the image.
+	hook verify || echo "firmware-verify failed; the image is kept, as there is no other" >&2
+	;;
+rollback)
+	echo "OpenWrt has one image: there is nothing to roll back to" >&2
+	exit 1
+	;;
+reboot)
+	# Not a step of the agent's: this is firmware.reboot_command.
+	if [ -f "$staged" ]; then exec sysupgrade "$staged"; fi
+	exec "${TINY_EDGE_REBOOT:-/sbin/reboot}"
+	;;
+esac

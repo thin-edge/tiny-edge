@@ -5,6 +5,8 @@ twister-out*/
 *.pyc
 __pycache__/
 build*.log
+# ports/linux/scripts/build-static.sh output
+/ports/linux/dist/
 
 # A west workspace initialised from ports/zephyr/west.yml puts Zephyr and its
 # modules beside this repository; ignore them if they land inside it. Not

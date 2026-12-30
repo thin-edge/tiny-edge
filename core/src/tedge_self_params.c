@@ -46,9 +46,23 @@ TEDGE_LOG_DECLARE();
 static const char *const log_levels[] = { "off", "err", "wrn", "inf", "dbg" };
 
 /* The build-time log level is the declared default, so a device starts
- * where its image says and only moves if someone asks it to. */
-#define DEFAULT_LOG_LEVEL log_levels[TEDGE_MIN(TEDGE_LOG_LEVEL,             \
-					 (int)TEDGE_ARRAY_SIZE(log_levels) - 1)]
+ * where its image says and only moves if someone asks it to. Chosen by the
+ * preprocessor: a string literal is a constant initializer for every
+ * compiler, an element of log_levels[] only for some (not Clang before
+ * 17). */
+#if !defined(TEDGE_LOG_LEVEL)
+#error "TEDGE_LOG_LEVEL is not defined"
+#elif TEDGE_LOG_LEVEL >= 4
+#define DEFAULT_LOG_LEVEL "dbg"
+#elif TEDGE_LOG_LEVEL == 3
+#define DEFAULT_LOG_LEVEL "inf"
+#elif TEDGE_LOG_LEVEL == 2
+#define DEFAULT_LOG_LEVEL "wrn"
+#elif TEDGE_LOG_LEVEL == 1
+#define DEFAULT_LOG_LEVEL "err"
+#else
+#define DEFAULT_LOG_LEVEL "off"
+#endif
 
 static const struct tedge_parameter self_params[] = {
 	TEDGE_PARAM_ENUM("log_level", DEFAULT_LOG_LEVEL,

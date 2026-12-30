@@ -65,7 +65,7 @@ def is_code(path: Path) -> bool:
 # Shared by the ports, not one of them.
 COMMON = "common"
 # Ports that build another port's sources as their own base.
-BUILDS_ON = {"nuttx": {"posix"}}
+BUILDS_ON = {"nuttx": {"posix"}, "linux": {"posix"}}
 
 
 def is_portable(rel: str) -> bool:

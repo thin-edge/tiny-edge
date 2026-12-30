@@ -176,13 +176,29 @@ if(NOT TEDGE_PROVISIONING)
   set(TEDGE_PROVISIONING_SERIAL OFF)
 endif()
 
-# Not in this port yet: each needs a POSIX design of its own (an image
-# format and a launcher that can roll back; crash dumps).
-foreach(_missing TEDGE_FIRMWARE_UPDATE TEDGE_COREDUMP)
-  if(${_missing})
-    message(FATAL_ERROR "${_missing} is not available in the POSIX port yet")
-  endif()
-endforeach()
+# Firmware update needs a backend for <tedge/port/firmware.h>, which the
+# POSIX port does not have: a port that builds on it supplies one in
+# TEDGE_POSIX_EXTRA_SOURCES and sets TEDGE_POSIX_FIRMWARE_BACKEND (the
+# Linux port, through install and commit commands). The options are the
+# NuttX port's.
+option(TEDGE_POSIX_FIRMWARE_BACKEND "A port building on POSIX supplies firmware.h in TEDGE_POSIX_EXTRA_SOURCES" OFF)
+tedge_option(TEDGE_FIRMWARE_UPDATE BOOL OFF "Firmware update (needs a backend: TEDGE_POSIX_FIRMWARE_BACKEND)")
+if(TEDGE_FIRMWARE_UPDATE AND NOT TEDGE_POSIX_FIRMWARE_BACKEND)
+  message(FATAL_ERROR "TEDGE_FIRMWARE_UPDATE is not available in the POSIX port "
+    "on its own: it needs a firmware backend from a port that builds on it "
+    "(TEDGE_POSIX_FIRMWARE_BACKEND and TEDGE_POSIX_EXTRA_SOURCES), such as "
+    "the Linux port")
+endif()
+tedge_option(TEDGE_FIRMWARE_STACK_SIZE INT 12288 "Stack of the download thread (with TEDGE_POSIX_THREAD_STACKS)")
+tedge_option(TEDGE_FIRMWARE_CONFIRM_AFTER_CONNECT BOOL ON "Confirm a trial image once it reaches the cloud")
+tedge_option(TEDGE_FIRMWARE_CONFIRM_TIMEOUT_S INT 900 "Seconds a trial image has to confirm itself (0 = no limit)")
+tedge_option(TEDGE_FIRMWARE_PROGRESS BOOL ON "Publish download progress on a free-form topic (TEDGE_C8Y_MQTT=service)")
+tedge_option(TEDGE_FIRMWARE_PROGRESS_PERCENT INT 10 "Percentage step between progress messages")
+
+# Not in this port yet: crash dumps are the system's on POSIX.
+if(TEDGE_COREDUMP)
+  message(FATAL_ERROR "TEDGE_COREDUMP is not available in the POSIX port")
+endif()
 
 # --- What the features need -----------------------------------------------
 
@@ -203,7 +219,12 @@ if(NOT TEDGE_REMOTE_ACCESS)
   set(TEDGE_REMOTE_ACCESS_MDNS OFF)
 endif()
 
-if(TEDGE_LOG_UPLOAD OR TEDGE_CONFIG_MGMT)
+# Progress goes on a free-form topic, which only the MQTT service has.
+if(NOT TEDGE_FIRMWARE_UPDATE OR NOT TEDGE_C8Y_MQTT_SERVICE)
+  set(TEDGE_FIRMWARE_PROGRESS OFF)
+endif()
+
+if(TEDGE_LOG_UPLOAD OR TEDGE_CONFIG_MGMT OR TEDGE_FIRMWARE_UPDATE)
   tedge_derived(TEDGE_HTTP BOOL ON)
 else()
   tedge_derived(TEDGE_HTTP BOOL OFF)

@@ -554,7 +554,10 @@ What happens, and what it costs:
 Check what would make the device useless in the field: that your protocol
 server accepted a connection, that a sensor answers, that the peer you
 depend on is reachable. Returning non-zero leaves the image unconfirmed, and
-it is rolled back.
+it is rolled back. Return `-EAGAIN` while you do not know yet: the client
+asks again about once a second, until the confirm deadline. Two more hooks
+are optional: `firmware_request` can refuse an update before the download,
+and `firmware_reason` gives the operation a better failure text.
 
 **The version is the application's own string.** The client reports the
 running firmware as `firmware_name` and `firmware_version` from

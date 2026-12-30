@@ -1372,6 +1372,7 @@ static int c8y_poll(int timeout_ms)
 		struct tedge_fw_event ev;
 		char sr[224], quoted[160];
 
+		tedge_fw_poll_confirm();
 		while (tedge_fw_poll_event(&ev) == 0) {
 			(void)tedge_sr_quote(ev.text, quoted, sizeof(quoted));
 			switch (ev.type) {

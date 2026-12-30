@@ -442,6 +442,9 @@ int tedge_fw_poll_event(struct tedge_fw_event *ev);
 void tedge_fw_arm_confirm_deadline(void);
 /** Confirm a test boot, or report a rollback. Called once per session. */
 void tedge_fw_on_connected(void);
+/** Ask the application again about a test boot it had not decided on
+ *  (-EAGAIN). Called from the client's loop, in a session. */
+void tedge_fw_poll_confirm(void);
 /**
  * The running image's version: the application's own version string
  * (tedge_identity's firmware_version), or MCUboot's header MAJOR.MINOR.PATCH
