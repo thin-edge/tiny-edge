@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.12.0](https://github.com/thin-edge/tiny-edge/compare/v0.11.0...v0.12.0) (2026-12-30)
+
+
+### Features
+
+* **linux:** A/B image for the Luckfox Pico Plus, with Yocto and RAUC ([e8a887e](https://github.com/thin-edge/tiny-edge/commit/e8a887e12de37d7a173d4ba3147b4d102dacf54e))
+* **linux:** allow 10 remote access sessions at once ([bd5691a](https://github.com/thin-edge/tiny-edge/commit/bd5691abf08b9d50ba7fca4f85badff675baebf9))
+* **linux:** allow 10 remote access sessions at once ([c08424d](https://github.com/thin-edge/tiny-edge/commit/c08424daefef70af9b9dc81f696e3a5a01928fe5))
+* **linux:** big-endian mips as a static target ([121c246](https://github.com/thin-edge/tiny-edge/commit/121c24666d6926e577b49e418e880bfe775d084a))
+* **linux:** build and run the agent on macOS for development ([a59268e](https://github.com/thin-edge/tiny-edge/commit/a59268e952d70a9fa0afd9ccba435b693b9beb19))
+* **linux:** firmware handlers for Mender, OpenWrt, and HTTP updaters ([10d3222](https://github.com/thin-edge/tiny-edge/commit/10d322283dffdce1630183ed701dcedc9a23eab9))
+* **linux:** get the Luckfox board into flashing mode without shorting pins ([aecaebd](https://github.com/thin-edge/tiny-edge/commit/aecaebda2565e2fb4c534dd73d88e198ab7e0507))
+* **linux:** keep the Luckfox image's Cumulocity domain on /data ([dbd02c4](https://github.com/thin-edge/tiny-edge/commit/dbd02c42aeafd6634f610c718f944fb59241b5ca))
+* **linux:** lightweight standalone Linux agent on the POSIX port ([0fde4ba](https://github.com/thin-edge/tiny-edge/commit/0fde4ba8a7e327f541a90db7bd8003633b318d0f))
+* **linux:** lightweight standalone Linux agent on the POSIX port ([db31089](https://github.com/thin-edge/tiny-edge/commit/db310894802debe3ec114fe0bd3355f69b415504))
+* **linux:** name the device type tiny-edge-linux ([49be8fc](https://github.com/thin-edge/tiny-edge/commit/49be8fcfcf829a4ba98a865977ba451e2d57b937))
+* **linux:** one handler script for every firmware update step ([52cfddf](https://github.com/thin-edge/tiny-edge/commit/52cfddf5776bf5b84bcdddfd3065fadb26af8a95))
+* **linux:** stream firmware to the installer through a local proxy ([47c496f](https://github.com/thin-edge/tiny-edge/commit/47c496fc58b8b79466e45ee19cb9a1ff7394321e))
+* **linux:** try the Luckfox loader from memory before flashing it ([018890f](https://github.com/thin-edge/tiny-edge/commit/018890f3e6b9abab62a3fe40374b5ec9b87108df))
+* **linux:** Yocto layer with a tiny-edge recipe ([a6608c2](https://github.com/thin-edge/tiny-edge/commit/a6608c2127714de16b5947258ab29ebd3706f1b7))
+
+
+### Bug Fixes
+
+* **linux:** build the boot loader with the Luckfox image ([c463eb5](https://github.com/thin-edge/tiny-edge/commit/c463eb5e7ea66bc785ded123b640943f37bf9d67))
+* **linux:** build the proxy's address and headers with tedge_appendf ([f8bc413](https://github.com/thin-edge/tiny-edge/commit/f8bc413f76c357fcc96fa1bc7934fa5c32afdd92))
+* **linux:** build without firmware update with GCC ([76ee0f2](https://github.com/thin-edge/tiny-edge/commit/76ee0f2a4f3943e09332716761716f1803879f71))
+* **linux:** find the Yocto image's RAUC keyring by name ([0348be2](https://github.com/thin-edge/tiny-edge/commit/0348be29279b28fb6657f69be53dc34049d1d881))
+* **linux:** let the Luckfox loader find U-Boot in the flash ([ae3e153](https://github.com/thin-edge/tiny-edge/commit/ae3e153b2627f0756b9a2473c04e622258e768fd))
+* **linux:** proxy answers several ranges with the whole image ([e780854](https://github.com/thin-edge/tiny-edge/commit/e780854cc6f8f8c4a709ad6f3bdcb2030346cecc))
+* **linux:** refuse the local socket when its mode cannot be set ([0bc90e6](https://github.com/thin-edge/tiny-edge/commit/0bc90e6269df49088b68f273507e85fcdc7bd8b2))
+* **linux:** save the first U-Boot environment on the Luckfox ([65f6235](https://github.com/thin-edge/tiny-edge/commit/65f6235956ed6b9fe68fcee1d0463ef78db97c82))
+* **linux:** set up the local socket through its directory's descriptor ([86265cc](https://github.com/thin-edge/tiny-edge/commit/86265cc4be08f4e5656f28c1952055a5b9ee31bf))
+
 ## [0.11.0](https://github.com/thin-edge/tiny-edge/compare/v0.10.2...v0.11.0) (2026-11-25)
 
 
