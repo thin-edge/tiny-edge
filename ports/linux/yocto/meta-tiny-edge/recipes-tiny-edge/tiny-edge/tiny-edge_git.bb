@@ -10,11 +10,10 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=86d3f3a95c324c9479bd8986968f4327 \
 
 MBEDTLS_VERSION = "4.1.0"
 PV = "0.11.0+git"
-SRCREV = "e780854cc6f8f8c4a709ad6f3bdcb2030346cecc"
-# nobranch: SRCREV may be a commit of a branch that is not merged.
+SRCREV = "0fde4ba8a7e327f541a90db7bd8003633b318d0f"
 # The release of mbedTLS, and its checksum, are those of
 # ports/posix/cmake/mbedtls.cmake: change them together.
-SRC_URI = "git://github.com/thin-edge/tiny-edge.git;protocol=https;nobranch=1;destsuffix=${BP} \
+SRC_URI = "git://github.com/thin-edge/tiny-edge.git;protocol=https;branch=main;destsuffix=${BP} \
            https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${MBEDTLS_VERSION}/mbedtls-${MBEDTLS_VERSION}.tar.bz2;subdir=${BP};name=mbedtls"
 SRC_URI[mbedtls.sha256sum] = "377a09cf8eb81b5fb2707045e5522d5489d3309fed5006c9874e60558fc81d10"
 
