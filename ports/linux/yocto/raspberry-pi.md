@@ -22,7 +22,7 @@ Pi layer, `meta-rauc-raspberrypi`. This layer changes what tiny-edge needs:
 | Partition | Holds |
 |---|---|
 | `mmcblk0p1` | `/boot`: the firmware, device trees, U-Boot, and its environment. An update does not touch it |
-| `mmcblk0p2`, `mmcblk0p3` | A root file system with its kernel |
+| `mmcblk0p2`, `mmcblk0p3` | A root file system with its kernel, 1 GiB each (`TINY_EDGE_SLOT_MIB`) |
 | `mmcblk0p5` | `/data`, 100 MB: the device's key and certificate, the SSH host key, and RAUC's status |
 | `mmcblk0p6` | `/home`: the rest of the card |
 
@@ -116,7 +116,8 @@ rauc status mark-good    # after the reboot; without it, the old slot returns
   not, nothing reboots the device. Each power cycle uses up one of the 3
   boots, and then the old image is back.
 - **Files outside `/data` and `/home`** do not survive an update.
-- **An image must fit its slot**, whose size the first image sets.
+- **An image must fit its slot.** `TINY_EDGE_SLOT_MIB` in the first image sets
+  the size, and an update cannot change it.
 
 ## What was tested
 

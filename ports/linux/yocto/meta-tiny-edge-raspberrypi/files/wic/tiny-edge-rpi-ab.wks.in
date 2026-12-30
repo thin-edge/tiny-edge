@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The layout of meta-rauc-raspberrypi, with slots of a fixed size: RAUC's
+# adaptive updates need a multiple of 4 KiB, and later images must fit.
+part /boot --source bootimg-partition --ondisk mmcblk0 --fstype=vfat --label boot --active --align 4096 --size 100
+part / --source rootfs --ondisk mmcblk0 --fstype=ext4 --label rootfs_A --align 4096 --fixed-size ${TINY_EDGE_SLOT_MIB}M
+part / --source rootfs --ondisk mmcblk0 --fstype=ext4 --label rootfs_B --align 4096 --fixed-size ${TINY_EDGE_SLOT_MIB}M
+part /data --fixed-size 100M --ondisk mmcblk0 --fstype=ext4 --label data --align 4096
+part /home --source rootfs --rootfs-dir=${IMAGE_ROOTFS}/home --ondisk mmcblk0 --fstype=ext4 --label homefs --align 1024 --size 500 --fsoptions "x-systemd.growfs"

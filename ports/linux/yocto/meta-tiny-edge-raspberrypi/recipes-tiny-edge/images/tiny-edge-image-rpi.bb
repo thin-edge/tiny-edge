@@ -23,6 +23,13 @@ BAD_RECOMMENDATIONS += "rauc-mark-good"
 # U-Boot loads the kernel from the slot, not from /boot.
 RPI_EXTRA_IMAGE_BOOT_FILES:remove = "${KERNEL_IMAGETYPE}"
 
+# The size of each root file system's partition, and so the largest update.
+TINY_EDGE_SLOT_MIB ?= "1024"
+WKS_FILE = "tiny-edge-rpi-ab.wks.in"
+
+# The fstab of meta-rauc-raspberrypi has the partitions already.
+WIC_CREATE_EXTRA_ARGS += "--no-fstab-update"
+
 # For RAUC's adaptive updates, which download only the changed blocks: blocks
 # of 4 KiB, and the same layout in every build.
 EXTRA_IMAGECMD:ext4 = "-i 4096 -b 4096 -E hash_seed=86ca73ff-7379-40bd-a098-fcb03a6e719d"
