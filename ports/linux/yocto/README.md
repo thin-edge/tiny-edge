@@ -32,9 +32,10 @@ The systemd unit or the init script is installed and enabled, following
 The recipe builds the commit in `SRCREV`, not your checkout. To build your
 own changes, use `devtool modify tiny-edge`.
 
-For a complete A/B image, see [the Luckfox Pico
-Plus](luckfox-pico-plus.md): its layer, `meta-tiny-edge-luckfox`, also shows
-what another board needs.
+For a complete A/B image with firmware updates through RAUC, see:
+
+- [Raspberry Pi](raspberry-pi.md), on RAUC's own Raspberry Pi layer
+- [Luckfox Pico Plus](luckfox-pico-plus.md), a small board with raw NAND
 
 ## What was tested
 

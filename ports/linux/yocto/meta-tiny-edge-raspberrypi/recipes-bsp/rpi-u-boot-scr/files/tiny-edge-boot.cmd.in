@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# A/B boot with RAUC's variables: BOOT_ORDER, and BOOT_<slot>_LEFT, the
+# boots a slot has left.
+#
+# Only a slot on trial (3 left or fewer: boot-attempts-primary in RAUC's
+# system.conf) loses one at each boot. A confirmed slot has more
+# (boot-attempts) and keeps them, so ordinary reboots neither use it up nor
+# write the SD card. With no slot left, both are tried again.
+
+# The firmware's command line. It is read again at every boot.
+fdt addr ${fdt_addr} && fdt get value ab_cmdline /chosen bootargs
+# Set by newer versions of meta-raspberrypi: keeps the device tree in its place.
+if test "@@RPI_SET_FDT_HIGH@@" = 1; then setenv fdt_high ${fdt_addr}; fi
+
+if test -z "${BOOT_ORDER}" || test -z "${BOOT_A_LEFT}" || test -z "${BOOT_B_LEFT}"; then
+	setenv BOOT_ORDER "A B"
+	setenv BOOT_A_LEFT 9
+	setenv BOOT_B_LEFT 9
+	saveenv
+fi
+
+for ab_slot in ${BOOT_ORDER}; do
+	setenv ab_part
+	if test "${ab_slot}" = A && test ${BOOT_A_LEFT} -gt 0; then
+		setenv ab_part 2
+		if test ${BOOT_A_LEFT} -le 3; then
+			setexpr BOOT_A_LEFT ${BOOT_A_LEFT} - 1
+			saveenv
+		fi
+	fi
+	if test "${ab_slot}" = B && test ${BOOT_B_LEFT} -gt 0; then
+		setenv ab_part 3
+		if test ${BOOT_B_LEFT} -le 3; then
+			setexpr BOOT_B_LEFT ${BOOT_B_LEFT} - 1
+			saveenv
+		fi
+	fi
+	if test -n "${ab_part}"; then
+		echo "A/B: slot ${ab_slot}"
+		# The last root= counts. panic: a kernel that fails resets the board.
+		setenv bootargs "${ab_cmdline} root=/dev/mmcblk0p${ab_part} rauc.slot=${ab_slot} panic=10"
+		if load mmc 0:${ab_part} ${kernel_addr_r} boot/@@KERNEL_IMAGETYPE@@; then
+			@@KERNEL_BOOTCMD@@ ${kernel_addr_r} - ${fdt_addr}
+		fi
+		echo "A/B: slot ${ab_slot} does not boot"
+	fi
+done
+
+echo "A/B: no slot boots, trying both again"
+setenv BOOT_ORDER "A B"
+setenv BOOT_A_LEFT 9
+setenv BOOT_B_LEFT 9
+saveenv
+sleep 5
+reset
