@@ -94,6 +94,7 @@ with these Linux defaults ([cmake/defaults.cmake](cmake/defaults.cmake)):
 | `TEDGE_TELEMETRY_BUFFER_BYTES` | 2048 | 16384 |
 | `TEDGE_LOG_UPLOAD_MAX_BYTES` | 8192 | 262144 |
 | `TEDGE_LOG_TYPE_SLOTS` | 4 | 8 |
+| `TEDGE_REMOTE_ACCESS_MAX_SESSIONS` | 1 | 10 |
 
 ### On macOS
 
