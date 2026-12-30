@@ -40,4 +40,5 @@ what another board needs.
 
 BitBake of both releases parsed the recipe and fetched and unpacked its
 sources. The agent then built and installed with the recipe's options, with
-the host's compiler and no network. A complete image was not built.
+the host's compiler and no network. A complete image was built for the
+Luckfox Pico Plus.
