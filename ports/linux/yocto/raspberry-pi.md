@@ -15,7 +15,7 @@ Pi layer, `meta-rauc-raspberrypi`. This layer changes what tiny-edge needs:
 | [tiny-edge_%.bbappend](meta-tiny-edge-raspberrypi/recipes-tiny-edge/tiny-edge/tiny-edge_%25.bbappend) | Sets the agent's `rauc` handler, streaming, and the state directory on `/data` |
 | [tiny-edge-image-rpi.bb](meta-tiny-edge-raspberrypi/recipes-tiny-edge/images/tiny-edge-image-rpi.bb) | The image, without `rauc-mark-good.service`: tiny-edge confirms an update |
 
-**Not run on a board yet.** See [What was tested](#what-was-tested).
+**Tested in an emulator, not on a board yet.** See [What was tested](#what-was-tested).
 
 ## SD card layout
 
@@ -125,5 +125,17 @@ rauc status mark-good    # after the reboot; without it, the old slot returns
   QEMU's Raspberry Pi 3 with a stand-in kernel: first boot, repeated reboots of
   a confirmed slot, a trial that runs out, a slot without a kernel, and no
   slot left.
-- BitBake resolved the image and the bundle, with every task (a dry run), and
-  installed RAUC's configuration.
+- The image and two versions of the bundle built on meta-tedge's runner.
+- That image ran on QEMU's Raspberry Pi 3, with its own U-Boot and kernel. The
+  handler's steps were run by hand, with the bundles streamed from a local web
+  server:
+  - an update, its confirmation, and more reboots; `/data` stayed
+  - `rollback`, and the return to the old slot after three starts without a
+    confirmation
+  - a power cut during an update, and the same update again
+  - a bundle with damaged data, and one with a damaged signature: both refused
+- An adaptive update between two images that differ only in their version
+  downloaded 30% of the bundle.
+
+Not tested: a real board, the watchdog (off in QEMU, which resets at once when
+it starts), and an update requested through Cumulocity.

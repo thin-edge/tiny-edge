@@ -41,4 +41,5 @@ For a complete A/B image with firmware updates through RAUC, see:
 
 BitBake of both releases parsed the recipe and fetched and unpacked its
 sources. The agent then built and installed with the recipe's options, with
-the host's compiler and no network. A complete image was not built.
+the host's compiler and no network. Complete images were built for the
+Raspberry Pi and the Luckfox Pico Plus, on wrynose.
