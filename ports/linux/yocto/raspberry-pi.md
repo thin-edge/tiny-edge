@@ -15,7 +15,8 @@ Pi layer, `meta-rauc-raspberrypi`. This layer changes what tiny-edge needs:
 | [tiny-edge_%.bbappend](meta-tiny-edge-raspberrypi/recipes-tiny-edge/tiny-edge/tiny-edge_%25.bbappend) | Sets the agent's `rauc` handler, streaming, and the state directory on `/data` |
 | [tiny-edge-image-rpi.bb](meta-tiny-edge-raspberrypi/recipes-tiny-edge/images/tiny-edge-image-rpi.bb) | The image, without `rauc-mark-good.service`: tiny-edge confirms an update |
 
-**Tested in an emulator, not on a board yet.** See [What was tested](#what-was-tested).
+**Updated through Cumulocity on a Raspberry Pi 4.** The rollback ran only in an
+emulator. See [What was tested](#what-was-tested).
 
 ## SD card layout
 
@@ -56,7 +57,8 @@ shows. For another login, change `EXTRA_IMAGE_FEATURES` in the project.
 ## First boot
 
 Write the `.wic.bz2` file to an SD card, for example with Raspberry Pi Imager
-("Use custom"). Connect Ethernet: the image sets up no Wi-Fi.
+("Use custom"). Connect Ethernet: the image has no firmware for Wi-Fi and
+Bluetooth.
 
 If the image has no Cumulocity domain, or the device needs another one, write
 it to the data partition. Updates keep it:
@@ -118,8 +120,19 @@ rauc status mark-good    # after the reboot; without it, the old slot returns
 - **Files outside `/data` and `/home`** do not survive an update.
 - **An image must fit its slot.** `TINY_EDGE_SLOT_MIB` in the first image sets
   the size, and an update cannot change it.
+- **Logs are kept in memory**, so a restart loses them, including those of an
+  update.
 
 ## What was tested
+
+On a Raspberry Pi 4 Model B:
+
+- The first boot, the registration, and an update from 1.0.0 to 1.1.0 requested
+  through Cumulocity. The operation was successful, the new slot was confirmed
+  and stayed after another restart, and `/data` was kept.
+- The watchdog runs, and did not reset the healthy system.
+
+In an emulator:
 
 - The boot script ran in U-Boot 2026.01, with the board's configuration, on
   QEMU's Raspberry Pi 3 with a stand-in kernel: first boot, repeated reboots of
@@ -137,5 +150,6 @@ rauc status mark-good    # after the reboot; without it, the old slot returns
 - An adaptive update between two images that differ only in their version
   downloaded 30% of the bundle.
 
-Not tested: a real board, the watchdog (off in QEMU, which resets at once when
-it starts), and an update requested through Cumulocity.
+Not tested: a rollback on a real board, the watchdog resetting a system that
+hangs (it is off in QEMU, which resets at once when it starts), and the other
+Raspberry Pi models.
