@@ -32,12 +32,14 @@ The systemd unit or the init script is installed and enabled, following
 The recipe builds the commit in `SRCREV`, not your checkout. To build your
 own changes, use `devtool modify tiny-edge`.
 
-For a complete A/B image, see [the Luckfox Pico
-Plus](luckfox-pico-plus.md): its layer, `meta-tiny-edge-luckfox`, also shows
-what another board needs.
+For a complete A/B image with firmware updates through RAUC, see:
+
+- [Raspberry Pi](raspberry-pi.md), on RAUC's own Raspberry Pi layer
+- [Luckfox Pico Plus](luckfox-pico-plus.md), a small board with raw NAND
 
 ## What was tested
 
 BitBake of both releases parsed the recipe and fetched and unpacked its
 sources. The agent then built and installed with the recipe's options, with
-the host's compiler and no network. A complete image was not built.
+the host's compiler and no network. Complete images were built for the
+Raspberry Pi and the Luckfox Pico Plus, on wrynose.
